@@ -122,10 +122,6 @@ func obnov(stare *ssh.Client) *ssh.Client {
 		return klient()
 	}
 	stare.Close()
-	if ftp != nil {
-		ftp.Close()
-		ftp = nil
-	}
 	sat = k
 	mu.Unlock()
 	return k
@@ -157,6 +153,10 @@ func Pripoj(adresa, h string) error {
 	if ftp != nil {
 		ftp.Close()
 		ftp = nil
+	}
+	if ftpKlient != nil {
+		ftpKlient.Close()
+		ftpKlient = nil
 	}
 	if sat != nil {
 		sat.Close()
@@ -207,23 +207,45 @@ func Vytoc(adresa, h string) (*ssh.Client, error) {
 	return k, nil
 }
 
-// SFTP nad hlavním spojením (otevře se při prvním použití). Některé image (dropbear bez sftp-server) ho nemají.
+// SFTP: vlastní SSH spojení jen pro soubory (jako terminál). Na hlavním spojení dropbear při otevření kanálu
+// během jiného provozu shodí celé spojení (28. 11. 2026: „přijímač nemá SFTP“ hned po připojení).
 func SFTP() (*sftp.Client, error) {
+	ftpMu.Lock()
+	defer ftpMu.Unlock()
 	mu.Lock()
-	defer mu.Unlock()
-	if sat == nil {
+	c, a, h, pripojeno := ftp, ip, heslo, sat != nil
+	mu.Unlock()
+	if !pripojeno {
 		return nil, ErrNepripojeno
 	}
-	if ftp != nil {
-		return ftp, nil
+	if c != nil {
+		if _, err := c.Getwd(); err == nil {
+			return c, nil
+		}
+		c.Close() // spadlé – vytočit znovu
 	}
-	c, err := sftp.NewClient(sat)
+	k, err := Vytoc(a, h)
 	if err != nil {
+		return nil, err
+	}
+	c, err = sftp.NewClient(k, sftp.UseConcurrentWrites(true))
+	if err != nil {
+		k.Close()
 		return nil, errors.New("přijímač nemá SFTP (chybí sftp-server, např. balík openssh-sftp-server)")
 	}
-	ftp = c
+	mu.Lock()
+	if ftp != nil && ftp != c {
+		ftp.Close()
+	}
+	ftp, ftpKlient = c, k
+	mu.Unlock()
 	return c, nil
 }
+
+var (
+	ftpMu     sync.Mutex
+	ftpKlient *ssh.Client
+)
 
 // ZapisSoubor uloží spustitelný soubor (skript) – přes cat, funguje i bez SFTP.
 func ZapisSoubor(cesta, obsah string) error {

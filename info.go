@@ -17,7 +17,7 @@ import (
 	"strings"
 )
 
-var verze = "0.6.1" // var kvůli -ldflags -X (zkušební sestavení)
+var verze = "0.6.2" // var kvůli -ldflags -X (zkušební sestavení)
 const nazev = "E2 Studio"
 
 // ── stav přijímače ───────────────────────────────────────────────────────

@@ -31,6 +31,23 @@ button.d{background:#fff;color:#1763b8;border:1px solid #1763b8}.rad{display:fle
 .txt{width:100%;min-height:420px;font:13px/1.45 Consolas,"DejaVu Sans Mono",monospace;border:1px solid #b6c1d1;border-radius:6px;padding:10px;margin-top:8px;background:#fff;color:#17202e}
 .ov{position:fixed;inset:0;background:rgba(23,32,46,.35);display:flex;align-items:center;justify-content:center;z-index:9;padding:20px}.ovk{background:#fff;border-radius:10px;padding:18px 20px;width:min(1000px,100%);max-height:94vh;overflow:auto}
 #tm{height:440px;background:#1e1e1e;border-radius:8px;padding:6px;margin-top:10px}
+.obsah>[data-view].plny{max-width:none}
+.fsk{padding:16px 18px}.fstit{display:flex;gap:14px;align-items:baseline;flex-wrap:wrap;margin-bottom:10px}.fstit h2{margin:0}.fstit .s{font-size:.86rem}
+.fs2{display:grid;grid-template-columns:minmax(0,1fr) 52px minmax(0,1fr);gap:10px;align-items:stretch}
+@media(max-width:820px){.fs2{grid-template-columns:minmax(0,1fr)}.fsmid{flex-direction:row!important;justify-content:center}}
+.fsp{display:flex;flex-direction:column;min-width:0;border:1px solid #d3dbe6;border-radius:10px;background:#f8fafd;padding:10px}
+.fsh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:0 2px 6px}.fsh b{font-size:1rem}.fsn{font-size:.8rem}
+.fscesta{display:flex;gap:4px;align-items:center}.fscesta input{flex:1;min-width:0;padding:6px 9px;font:13px/1.4 Consolas,"DejaVu Sans Mono",monospace}
+.fsnast{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 6px}
+button.m{background:#fff;color:#1d3554;border:1px solid #c3cfde;padding:4px 10px;font-size:.85rem;font-weight:500;border-radius:6px}button.m:hover:not(:disabled){background:#eef4fc;border-color:#1663c7}
+button.mx{color:#a1260f}button.mx:hover:not(:disabled){background:#fdecea;border-color:#b42318}
+.fsmid{display:flex;flex-direction:column;justify-content:center;gap:12px}.fsmid button{font-size:1.4rem;padding:8px 0;line-height:1}
+.fshl,.fsl li{display:grid;grid-template-columns:22px 22px minmax(0,1fr) 78px 128px;gap:6px;align-items:center}
+.fshl{font-size:.75rem;color:#66758a;padding:0 9px 3px;text-transform:uppercase;letter-spacing:.03em}.fshl span:first-child{grid-column:span 2}.fshl span:nth-child(3),.fshl span:nth-child(4){text-align:right}
+.fsl{flex:none;margin:0;height:calc(100vh - 320px);min-height:240px;max-height:none!important;overflow:auto;background:#fff}
+.fsl li{padding:3px 9px;font-size:.92rem}.fsl li .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fsl li .v2{margin:0;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.fsl li.x,.fsl li.s{display:block}
 /* ── vzhled 28. 11. 2026: tmavý panel, světlý obsah, vysoký kontrast ── */
 body{background:#e9edf3;font-size:15.5px}
 nav{background:#101a29;border-right:0;color:#dbe3ee;padding:20px 12px;box-shadow:2px 0 10px rgba(10,20,35,.18)}
@@ -134,16 +151,21 @@ button.d{background:#fff;color:#1557b0;border:1px solid #b7cbe6}button.d:hover:n
 <p class="s" style="font-size:.85rem;margin:6px 0 0">Před první změnou po připojení se všechny přehledy zazálohují (drží se jen poslední záloha). „Vrátit úpravy“ vrátí přehledy do stavu před touto první změnou.</p>
 </div></section>
 </div>
-<div data-view="soubory" class="siroky" hidden>
-<section class="k"><h2>Soubory</h2><p class="s" style="margin:0 0 10px;font-size:.9rem">Vlevo počítač, vpravo přijímač (SFTP). Zaškrtni soubory nebo složky a zkopíruj je na druhou stranu do otevřené složky. Dvojklik otevře složku nebo upraví textový soubor.</p>
+<div data-view="soubory" class="plny" hidden>
+<section class="k fsk"><div class="fstit"><h2>Soubory</h2><span class="s">Zaškrtni a kopíruj šipkami mezi panely. Dvojklik otevře složku nebo upraví textový soubor.</span></div>
 <div class="fs2">
-<div class="fsp" id="fsL"><div class="bar2"><b>Počítač</b></div><div class="bar2" style="margin-top:6px"><button class="ib" data-a="nahoru" title="O složku výš">↑</button><input type="text" class="fsc" style="flex:1"><button class="ib" data-a="obnov" title="Obnovit">⟳</button></div><ul class="lst fsl"></ul>
-<div class="bar2" style="margin-top:8px"><button data-a="kopie" type="button">Kopírovat do přijímače →</button><button class="d" data-a="upravit" type="button">Upravit</button><button class="d" data-a="prejm" type="button">Přejmenovat</button><button class="d" data-a="slozka" type="button">Nová složka</button><button class="d" data-a="smaz" type="button">Smazat</button></div></div>
-<div class="fsp" id="fsR"><div class="bar2"><b>Přijímač</b></div><div class="bar2" style="margin-top:6px"><button class="ib" data-a="nahoru" title="O složku výš">↑</button><input type="text" class="fsc" style="flex:1"><button class="ib" data-a="obnov" title="Obnovit">⟳</button></div><ul class="lst fsl"></ul>
-<div class="bar2" style="margin-top:8px"><button data-a="kopie" type="button">← Kopírovat do počítače</button><button class="d" data-a="upravit" type="button">Upravit</button><button class="d" data-a="prejm" type="button">Přejmenovat</button><button class="d" data-a="slozka" type="button">Nová složka</button><button class="d" data-a="smaz" type="button">Smazat</button></div></div>
+<div class="fsp" id="fsL"><div class="fsh"><b>Počítač</b><span class="fsn s"></span></div>
+<div class="fscesta"><button class="ib" data-a="nahoru" title="O složku výš" type="button">↑</button><input type="text" class="fsc" spellcheck="false"><button class="ib" data-a="obnov" title="Obnovit" type="button">⟳</button></div>
+<div class="fsnast"><button class="m" data-a="upravit" type="button">Upravit</button><button class="m" data-a="prejm" type="button">Přejmenovat</button><button class="m" data-a="slozka" type="button">Nová složka</button><button class="m mx" data-a="smaz" type="button">Smazat</button></div>
+<div class="fshl"><span></span><span>Název</span><span>Velikost</span><span>Změněno</span></div><ul class="lst fsl"></ul></div>
+<div class="fsmid"><button id="fsKopR" type="button" title="Kopírovat vybrané z počítače do přijímače">→</button><button id="fsKopL" type="button" title="Kopírovat vybrané z přijímače do počítače">←</button></div>
+<div class="fsp" id="fsR"><div class="fsh"><b>Přijímač</b><span class="fsn s"></span></div>
+<div class="fscesta"><button class="ib" data-a="nahoru" title="O složku výš" type="button">↑</button><input type="text" class="fsc" spellcheck="false"><button class="ib" data-a="obnov" title="Obnovit" type="button">⟳</button></div>
+<div class="fsnast"><button class="m" data-a="upravit" type="button">Upravit</button><button class="m" data-a="prejm" type="button">Přejmenovat</button><button class="m" data-a="slozka" type="button">Nová složka</button><button class="m mx" data-a="smaz" type="button">Smazat</button></div>
+<div class="fshl"><span></span><span>Název</span><span>Velikost</span><span>Změněno</span></div><ul class="lst fsl"></ul></div>
 </div>
-<div id="fspr" hidden style="margin-top:12px"><div id="fspk" class="s"></div><div class="bar"><i id="fspc"></i></div><button class="d" id="fspz" type="button">Zrušit</button></div>
-<div id="fsz" style="margin-top:10px"></div></section>
+<div id="fspr" hidden style="margin-top:10px"><div id="fspk" class="s"></div><div class="bar"><i id="fspc"></i></div><button class="d" id="fspz" type="button">Zrušit</button></div>
+<div id="fsz" style="margin-top:8px"></div></section>
 </div>
 <div data-view="baliky" class="siroky" hidden>
 <section class="k"><h2>Softcamy</h2><div id="bsi" class="s">Načítám…</div>

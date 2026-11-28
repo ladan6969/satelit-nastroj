@@ -38,6 +38,7 @@
         seznam.innerHTML = '';
         if (!d || d.chyba) { seznam.appendChild(el('li', 'x', (d && d.chyba) || 'Program neodpovídá.')); return }
         P.data = d; P.cesta = d.cesta; vstup.value = d.cesta || '(disky)';
+        var ns = d.polozky.filter(function (x) { return x.dir }).length; root.querySelector('.fsn').textContent = ns + ' složek, ' + (d.polozky.length - ns) + ' souborů';
         if (!d.polozky.length) seznam.appendChild(el('li', 's', 'Složka je prázdná.'));
         var max = 3000;
         d.polozky.slice(0, max).forEach(function (x) {
@@ -55,7 +56,6 @@
     vstup.onkeydown = function (e) { if (e.key === 'Enter') P.nacti(vstup.value.trim()) };
     root.querySelector('[data-a=nahoru]').onclick = function () { if (P.data && P.data.nadrazena !== '') P.nacti(P.data.nadrazena) };
     root.querySelector('[data-a=obnov]').onclick = function () { P.nacti() };
-    root.querySelector('[data-a=kopie]').onclick = function () { kopiruj(P, druhy(), false) };
     root.querySelector('[data-a=upravit]').onclick = function () { var v = P.vybrane(); if (v.length !== 1) return hlaska($('fsz'), { chyba: 'Vyber jeden textový soubor.' }); upravText(strana, v[0]) };
     root.querySelector('[data-a=prejm]').onclick = function () {
       var v = P.vybrane(); if (v.length !== 1) return hlaska($('fsz'), { chyba: 'Vyber jednu položku.' });
@@ -97,6 +97,8 @@
   }
   $('fspz').onclick = function () { post('/fs/zrusit', {}, function () { }) };
   FS.L = panel('fsL', 'pc', function () { return FS.R }); FS.R = panel('fsR', 'box', function () { return FS.L });
+  $('fsKopR').onclick = function () { kopiruj(FS.L, FS.R, false) };
+  $('fsKopL').onclick = function () { kopiruj(FS.R, FS.L, false) };
   var fsHotovo = false;
   window.otevri_soubory = function () { if (fsHotovo) return; fsHotovo = true; FS.L.nacti(''); FS.R.nacti('/') };
 
