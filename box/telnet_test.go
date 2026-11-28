@@ -9,6 +9,11 @@ import (
 
 // simulace telnetu čerstvého image: vyjednávání, login bez hesla, chpasswd (nebo jeho chybění → passwd)
 func falesnyTelnet(t *testing.T, chpasswd bool, prikazy *[]string, hotovo chan struct{}) string {
+	return falesnyTelnetH(t, chpasswd, false, prikazy, hotovo)
+}
+
+// sHeslem: telnet chce heslo root (root heslo má)
+func falesnyTelnetH(t *testing.T, chpasswd, sHeslem bool, prikazy *[]string, hotovo chan struct{}) string {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -38,6 +43,13 @@ func falesnyTelnet(t *testing.T, chpasswd bool, prikazy *[]string, hotovo chan s
 		}
 		if radek() != "root" {
 			return
+		}
+		if sHeslem {
+			c.Write([]byte("Password: "))
+			if radek() != "tajne" {
+				c.Write([]byte("\r\nLogin incorrect\r\ngbue4k login: "))
+				return
+			}
 		}
 		c.Write([]byte("root@gbue4k:~# "))
 		for {
@@ -91,4 +103,25 @@ func TestHesloTelnet(t *testing.T) {
 	if NastavHesloTelnet("127.0.0.1", "", "s mezerou") == nil || NastavHesloTelnet("127.0.0.1", "", "a'b") == nil {
 		t.Fatal("neplatné heslo má selhat")
 	}
+}
+
+func TestTelnetBezHesla(t *testing.T) {
+	for _, sh := range []bool{false, true} {
+		var p []string
+		hotovo := make(chan struct{})
+		a := falesnyTelnetH(t, true, sh, &p, hotovo)
+		host, port, _ := net.SplitHostPort(a)
+		puv := telnetPort
+		telnetPort = port
+		bez := TelnetBezHesla(host)
+		telnetPort = puv
+		if bez == sh {
+			t.Fatalf("s heslem %v: TelnetBezHesla = %v", sh, bez)
+		}
+	}
+	telnetPort = "1"
+	if TelnetBezHesla("127.0.0.1") {
+		t.Fatal("zavřený telnet")
+	}
+	telnetPort = "23"
 }

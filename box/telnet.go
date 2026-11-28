@@ -98,6 +98,39 @@ func (t *telnet) cekej(timeout time.Duration, co ...string) (int, error) {
 
 func (t *telnet) pis(s string) { t.c.Write([]byte(s + "\r\n")) }
 
+// TelnetBezHesla: pustí telnet roota bez hesla? Jen tehdy jde o čerstvý image, kterému se má heslo nastavit.
+// Když telnet heslo chce, root heslo má a SSH ho odmítlo, protože bylo zadané špatně (hlášení 28. 11. 2026:
+// „pokud zadám špatné heslo, pošle mě to na telnet jako po prvním spuštění“).
+func TelnetBezHesla(adresa string) bool {
+	c, err := net.DialTimeout("tcp", net.JoinHostPort(adresa, telnetPort), 3*time.Second)
+	if err != nil {
+		return false
+	}
+	defer c.Close()
+	t := &telnet{c: c}
+	i, err := t.cekej(10*time.Second, "login:", "# ", "#")
+	if err != nil {
+		return false
+	}
+	if i > 0 { // rovnou shell
+		t.pis("exit")
+		return true
+	}
+	t.pis("root")
+	j, err := t.cekej(8*time.Second, "assword:", "# ", "#", "incorrect")
+	if err != nil {
+		return false
+	}
+	if j == 0 { // heslo chce – nic nezadávat, jen odejít (žádný neúspěšný pokus)
+		return false
+	}
+	if j < 3 {
+		t.pis("exit")
+		return true
+	}
+	return false
+}
+
 // NastavHesloTelnet přihlásí se přes telnet jako root (bez hesla, nebo se starým) a nastaví heslo root.
 func NastavHesloTelnet(adresa, stare, nove string) error {
 	if !PlatneHeslo(nove) {
@@ -121,6 +154,9 @@ func NastavHesloTelnet(adresa, stare, nove string) error {
 			return err
 		}
 		if j == 0 {
+			if stare == "" {
+				return errors.New("root už heslo má – zadej ho nahoře do pole Heslo a dej Připojit")
+			}
 			t.pis(stare)
 			if k, err := t.cekej(10*time.Second, "# ", "#", "incorrect", "login:"); err != nil || k >= 2 {
 				return errors.New("přijímač chce přes telnet heslo a zadané staré heslo nesedí")

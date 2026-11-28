@@ -112,9 +112,14 @@ func main() {
 		}
 		terminal.Zavri()
 		if err := box.Pripoj(ip.String(), q.Heslo); err != nil {
-			if (errors.Is(err, box.ErrHeslo) || errors.Is(err, box.ErrBezSSH)) && box.TelnetOtevreny(ip.String()) {
-				// čerstvý image: root bez hesla, SSH ho nepustí – okno nabídne nastavit heslo přes telnet
-				jsn(w, map[string]any{"chyba": "Přijímač nepustil přihlášení přes SSH, ale má otevřený telnet. Po nahrání nového image root často nemá heslo a SSH bez hesla nejde. Nastav heslo níže, program ho nastaví přes telnet a připojí se.", "telnet": true})
+			// čerstvý image: root nemá heslo a SSH bez hesla nepustí – nabídnout nastavení přes telnet, ale jen když telnet
+			// opravdu pustí roota bez hesla (jinak je heslo jen špatně zadané)
+			if (errors.Is(err, box.ErrHeslo) || errors.Is(err, box.ErrBezSSH)) && box.TelnetBezHesla(ip.String()) {
+				jsn(w, map[string]any{"chyba": "Root v přijímači zatím nemá heslo (nově nahraný image) a SSH bez hesla nepustí. Nastav heslo níže – program ho nastaví přes telnet a připojí se.", "telnet": true})
+				return
+			}
+			if errors.Is(err, box.ErrHeslo) {
+				h.Chyba(w, errors.New("Přijímač odmítl heslo – je zadané špatně. Zadej heslo uživatele root."))
 				return
 			}
 			h.Chyba(w, err)
