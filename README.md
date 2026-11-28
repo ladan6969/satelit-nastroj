@@ -11,6 +11,12 @@ Dnes umí:
   naladěné kanály, vestavěná loga chybějících kanálů, picony s názvem kanálu, záloha a vrácení
 - **OSCam / NCam**: jména kanálů do `oscam.srvid` / `srvid2`, záloha a vrácení
 - **Editor kanálů**: přehledy TV/rádio, pořadí, přejmenování, přidání z lamedb, oddělovače
+- **Soubory**: dvoupanelový správce jako v DCC – počítač ↔ přijímač (SFTP), kopírování složek s průběhem,
+  mazání, přejmenování, úprava textových souborů
+- **Pluginy a softcamy**: hledání ve feedu, instalace a odinstalace, softcam feed, přepnutí a restart softcamu,
+  nahrání emulátoru nebo .ipk z počítače (s kontrolou procesoru) a jeho smazání
+- **Emulátory**: úprava konfigurace OSCamu/NCamu se zálohou původního souboru, log
+- **Čerstvý image**: když root nemá heslo a jde jen telnet, program heslo nastaví přes telnet a připojí se
 - **Terminál**: SSH s xterm.js přímo v okně programu
 - **Samoaktualizace**: podle `version.json`, ověření SHA256
 
@@ -38,6 +44,8 @@ go test ./...
 | `softcam/` | oscam.srvid |
 | `editor/` | editor kanálů |
 | `terminal/` | terminál |
+| `soubory/` | správce souborů (počítač ↔ přijímač) |
+| `balicky/` | pluginy, softcamy, softcam feed, nahrání emulátorů, konfigurace emulátorů |
 | `aktualizace/` | samoaktualizace programu |
 | `web/` | okno programu (HTML, JS, xterm.js) |
 

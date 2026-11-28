@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -10,12 +11,14 @@ import (
 	"os/exec"
 	"runtime"
 	"satelit-nastroj/aktualizace"
+	"satelit-nastroj/balicky"
 	"satelit-nastroj/box"
 	"satelit-nastroj/editor"
 	"satelit-nastroj/fastscan"
 	"satelit-nastroj/picony"
 	"satelit-nastroj/prubeh"
 	"satelit-nastroj/softcam"
+	"satelit-nastroj/soubory"
 	"satelit-nastroj/terminal"
 	"satelit-nastroj/web"
 	"strings"
@@ -33,6 +36,18 @@ func otevriProhlizec(u string) {
 		c = exec.Command("xdg-open", u)
 	}
 	_ = c.Start()
+}
+
+// pripojeno: po připojení načte informace o přijímači a pošle je oknu
+func pripojeno(w http.ResponseWriter, h web.H) {
+	editor.Reset()
+	balicky.Reset()
+	i, err := info()
+	if err != nil {
+		h.Chyba(w, err)
+		return
+	}
+	h.JSN(w, i)
 }
 
 func main() {
@@ -95,16 +110,46 @@ func main() {
 		}
 		terminal.Zavri()
 		if err := box.Pripoj(ip.String(), q.Heslo); err != nil {
+			if (errors.Is(err, box.ErrHeslo) || errors.Is(err, box.ErrBezSSH)) && box.TelnetOtevreny(ip.String()) {
+				// čerstvý image: root bez hesla, SSH ho nepustí – okno nabídne nastavit heslo přes telnet
+				jsn(w, map[string]any{"chyba": "Přijímač nepustil přihlášení přes SSH, ale má otevřený telnet. Po nahrání nového image root často nemá heslo a SSH bez hesla nejde. Nastav heslo níže, program ho nastaví přes telnet a připojí se.", "telnet": true})
+				return
+			}
 			h.Chyba(w, err)
 			return
 		}
-		editor.Reset()
-		i, err := info()
+		pripojeno(w, h)
+	})
+	m.HandleFunc("/heslo", func(w http.ResponseWriter, r *http.Request) {
+		if !smi(w, r) || r.Method != "POST" {
+			return
+		}
+		var q struct{ IP, Stare, Heslo string }
+		if cti(r, &q) != nil {
+			w.WriteHeader(400)
+			return
+		}
+		ip := net.ParseIP(strings.TrimSpace(q.IP))
+		if ip == nil || ip.To4() == nil || !ip.IsPrivate() {
+			jsn(w, map[string]any{"chyba": "Zadej platnou IP adresu přijímače v domácí síti."})
+			return
+		}
+		if err := box.NastavHesloTelnet(ip.String(), q.Stare, q.Heslo); err != nil {
+			h.Chyba(w, err)
+			return
+		}
+		var err error
+		for i := 0; i < 3; i++ { // dropbear/sshd si nové heslo přečte hned, ale pro jistotu chvíli zkoušet
+			if err = box.Pripoj(ip.String(), q.Heslo); err == nil {
+				break
+			}
+			time.Sleep(2 * time.Second)
+		}
 		if err != nil {
-			h.Chyba(w, err)
+			jsn(w, map[string]any{"chyba": "Heslo je nastavené, ale SSH se stejně nepřipojilo: " + err.Error() + " Zkontroluj, jestli image má SSH server (v menu přijímače)."})
 			return
 		}
-		jsn(w, i)
+		pripojeno(w, h)
 	})
 	m.HandleFunc("/styly", func(w http.ResponseWriter, r *http.Request) {
 		if !smi(w, r) {
@@ -200,6 +245,8 @@ func main() {
 	})
 	editor.Pridej(m, h)
 	terminal.Pridej(m, h)
+	soubory.Pridej(m, h)
+	balicky.Pridej(m, h)
 	m.HandleFunc("/web/", func(w http.ResponseWriter, r *http.Request) { // skripty a styly – jen soubory z programu
 		jm := strings.TrimPrefix(r.URL.Path, "/web/")
 		if r.Host != l.Addr().String() || strings.Contains(jm, "/") || jm == "index.html" {

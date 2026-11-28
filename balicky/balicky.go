@@ -1,0 +1,478 @@
+// Package balicky: pluginy a softcamy v přijímači (28. 11. 2026, uživatel: „instalovat softcam feed, nahrát emulátory,
+// pracovat s pluginy – vyhledat a instalovat, editovat emulátory“). Hledání ve feedu (opkg list), instalace
+// a odinstalace, softcam feed, přepnutí aktivního softcamu, nahrání emulátoru nebo .ipk z počítače (a jeho smazání),
+// úprava konfigurace OSCamu/NCamu a jeho log.
+package balicky
+
+import (
+	"bytes"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"path"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"satelit-nastroj/box"
+	"satelit-nastroj/kanaly"
+	"satelit-nastroj/prubeh"
+)
+
+// FeedURL: instalátor softcam feedu (oe-alliance / openATV; dřív updates.mynonpublic.com/oea/feed, ten sem přesměrovává).
+var FeedURL = "https://raw.githubusercontent.com/SusanOV/softcamfeed/main/oea/feed"
+
+var reBalik = regexp.MustCompile(`^[a-z0-9][a-z0-9+._-]{1,120}$`)
+
+// Uloha: běžící akce (instalace, feed, restart GUI) s logem – okno se ptá na /bal/stav.
+var Uloha = &prubeh.Prubeh{}
+
+// ── seznam balíků ────────────────────────────────────────────────────────
+
+type Balik struct {
+	Nazev        string `json:"nazev"`
+	Verze        string `json:"verze"`
+	Popis        string `json:"popis,omitempty"`
+	Nainstalovan string `json:"nainstalovan,omitempty"` // nainstalovaná verze
+}
+
+var (
+	mu      sync.Mutex
+	feed    []Balik // opkg list (načte se jednou za připojení)
+	instal  map[string]string
+	nacteno bool
+)
+
+// Reset: nové připojení – seznamy znovu.
+func Reset() {
+	mu.Lock()
+	feed, instal, nacteno = nil, nil, false
+	mu.Unlock()
+}
+
+// rozeber řádky „název - verze - popis“
+func rozeber(o string) []Balik {
+	var out []Balik
+	for _, r := range strings.Split(o, "\n") {
+		if r == "" || r[0] == ' ' || r[0] == '\t' {
+			continue // pokračování víceřádkového popisu
+		}
+		p := strings.SplitN(r, " - ", 3)
+		if len(p) < 2 || !reBalik.MatchString(strings.TrimSpace(p[0])) {
+			continue
+		}
+		b := Balik{Nazev: strings.TrimSpace(p[0]), Verze: strings.TrimSpace(p[1])}
+		if len(p) == 3 {
+			b.Popis = strings.TrimSpace(p[2])
+		}
+		out = append(out, b)
+	}
+	return out
+}
+
+func nacti(znovu bool) error {
+	mu.Lock()
+	hotovo := nacteno && !znovu
+	mu.Unlock()
+	if hotovo {
+		return nil
+	}
+	o, err := box.Prikaz("opkg list 2>/dev/null")
+	if err != nil && o == "" {
+		return errors.New("seznam balíků nejde načíst (opkg)")
+	}
+	i, _ := box.Prikaz("opkg list-installed 2>/dev/null")
+	n := map[string]string{}
+	for _, b := range rozeber(i) {
+		n[b.Nazev] = b.Verze
+	}
+	f := rozeber(o)
+	mu.Lock()
+	feed, instal, nacteno = f, n, true
+	mu.Unlock()
+	return nil
+}
+
+// Druh balíku podle názvu (pro filtr v okně)
+func druh(n string) string {
+	switch {
+	case strings.Contains(n, "softcams-") || strings.HasPrefix(n, "softcam-") || strings.Contains(n, "-softcam"):
+		return "softcamy"
+	case strings.HasPrefix(n, "enigma2-plugin-"):
+		return "pluginy"
+	}
+	return "ostatni"
+}
+
+// Hledej ve feedu i v nainstalovaných. druh: pluginy | softcamy | vse | nainstalovane
+func Hledej(q, d string) ([]Balik, int, error) {
+	if err := nacti(false); err != nil {
+		return nil, 0, err
+	}
+	q = kanaly.BezDia(strings.TrimSpace(q))
+	mu.Lock()
+	defer mu.Unlock()
+	videno := map[string]bool{}
+	var out []Balik
+	pridej := func(b Balik) {
+		if videno[b.Nazev] {
+			return
+		}
+		if d == "nainstalovane" && instal[b.Nazev] == "" {
+			return
+		}
+		if d != "vse" && d != "nainstalovane" && druh(b.Nazev) != d {
+			return
+		}
+		if q != "" && !strings.Contains(kanaly.BezDia(b.Nazev), q) && !strings.Contains(kanaly.BezDia(b.Popis), q) {
+			return
+		}
+		videno[b.Nazev] = true
+		b.Nainstalovan = instal[b.Nazev]
+		out = append(out, b)
+	}
+	for _, b := range feed {
+		pridej(b)
+	}
+	for n, v := range instal { // nainstalované, které ve feedu nejsou (ručně nahrané .ipk)
+		pridej(Balik{Nazev: n, Verze: v})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if (out[i].Nainstalovan != "") != (out[j].Nainstalovan != "") {
+			return out[i].Nainstalovan != ""
+		}
+		return out[i].Nazev < out[j].Nazev
+	})
+	celkem := len(out)
+	if len(out) > 400 {
+		out = out[:400]
+	}
+	return out, celkem, nil
+}
+
+// ── akce na pozadí ───────────────────────────────────────────────────────
+
+func nahrava() bool { return strings.Contains(box.API("/web/timerlist"), "<e2state>2") }
+
+// Spust spustí akci na pozadí; false = jiná ještě běží.
+func spust(f func(p *prubeh.Prubeh) error) error {
+	if !Uloha.Zacni() {
+		return errors.New("jiná akce ještě běží")
+	}
+	go func() {
+		err := f(Uloha)
+		Reset()
+		Uloha.Konec(err)
+	}()
+	return nil
+}
+
+func opkg(p *prubeh.Prubeh, prikaz string) error {
+	o, err := box.Prikaz(prikaz + " 2>&1")
+	for _, r := range strings.Split(strings.TrimSpace(o), "\n") {
+		if r = strings.TrimSpace(r); r != "" && !strings.HasPrefix(r, "Downloading") && !strings.HasPrefix(r, "Updated source") {
+			p.Zapis(r)
+		}
+	}
+	if err != nil {
+		return errors.New("opkg skončil chybou – podrobnosti jsou v logu výše")
+	}
+	return nil
+}
+
+func AktualizujFeed() error {
+	return spust(func(p *prubeh.Prubeh) error {
+		p.Krok("Načítám seznamy balíků (opkg update)…", 20)
+		return opkg(p, "opkg update")
+	})
+}
+
+func Instaluj(baliky []string) error {
+	for _, b := range baliky {
+		if !reBalik.MatchString(b) {
+			return errors.New("neplatný název balíku: " + b)
+		}
+	}
+	return spust(func(p *prubeh.Prubeh) error {
+		p.Krok("Instaluji "+strings.Join(baliky, ", ")+"…", 30)
+		if err := opkg(p, "opkg install "+strings.Join(baliky, " ")); err != nil {
+			return err
+		}
+		p.Zapis("Hotovo. Nové pluginy se ukážou po restartu GUI.")
+		return nil
+	})
+}
+
+func Odinstaluj(baliky []string) error {
+	for _, b := range baliky {
+		if !reBalik.MatchString(b) {
+			return errors.New("neplatný název balíku: " + b)
+		}
+	}
+	return spust(func(p *prubeh.Prubeh) error {
+		p.Krok("Odinstalovávám "+strings.Join(baliky, ", ")+"…", 30)
+		if err := opkg(p, "opkg remove --autoremove "+strings.Join(baliky, " ")); err != nil {
+			return err
+		}
+		p.Zapis("Odinstalováno. Změna se v menu projeví po restartu GUI.")
+		return nil
+	})
+}
+
+// RestartGUI: restart Enigmy (nové pluginy); ne při nahrávání.
+func RestartGUI() error {
+	if nahrava() {
+		return errors.New("přijímač právě nahrává, GUI restartuj až po skončení nahrávání")
+	}
+	return spust(func(p *prubeh.Prubeh) error {
+		p.Krok("Restartuji GUI přijímače…", 30)
+		box.Prikaz("(init 4; sleep 4; init 3) >/dev/null 2>&1 </dev/null &")
+		for t := 0; t < 240; t += 5 {
+			time.Sleep(5 * time.Second)
+			if t > 10 && strings.Contains(box.API("/web/about"), "e2about") {
+				p.Zapis("GUI znovu běží.")
+				return nil
+			}
+		}
+		return errors.New("GUI po restartu nenaběhlo do 4 minut, zkontroluj přijímač")
+	})
+}
+
+// SoftcamFeed nainstaluje softcam feed: skript stáhne program (přijímač nemusí umět https) a pustí ho v bash.
+func SoftcamFeed() error {
+	return spust(func(p *prubeh.Prubeh) error {
+		p.Krok("Stahuji instalátor softcam feedu…", 10)
+		q, _ := http.NewRequest("GET", FeedURL, nil)
+		q.Header.Set("User-Agent", box.UA)
+		r, err := (&http.Client{Timeout: 30 * time.Second}).Do(q)
+		if err != nil {
+			return errors.New("instalátor feedu nejde stáhnout, zkontroluj internet v počítači")
+		}
+		defer r.Body.Close()
+		skript, err := io.ReadAll(io.LimitReader(r.Body, 256<<10))
+		if err != nil || r.StatusCode != 200 || !bytes.HasPrefix(skript, []byte("#!/bin/bash")) || !bytes.Contains(skript, []byte("secret-feed")) {
+			return errors.New("stažený instalátor feedu nevypadá správně, přijímač jsem nezměnil")
+		}
+		if o, _ := box.Prikaz("command -v bash"); strings.TrimSpace(o) == "" {
+			return errors.New("přijímač nemá bash, který instalátor feedu potřebuje")
+		}
+		p.Krok("Instaluji softcam feed (opkg update a softcam-feed-universal, chvíli to trvá)…", 30)
+		o, err := box.PrikazVstup("bash -s 2>&1", bytes.NewReader(skript))
+		for _, x := range strings.Split(strings.TrimSpace(o), "\n") {
+			if x = strings.TrimSpace(x); x != "" {
+				p.Zapis(x)
+			}
+		}
+		if err != nil || !strings.Contains(o, "succesfully installed") {
+			return errors.New("instalace softcam feedu se nepovedla")
+		}
+		p.Zapis("Softcam feed je nainstalovaný. Softcamy najdeš v seznamu pod volbou Softcamy.")
+		return nil
+	})
+}
+
+// ── stav softcamů ────────────────────────────────────────────────────────
+
+func Stav() (map[string]any, error) {
+	o, err := box.Prikaz(`echo "distro=$(grep -h '^distro=' /etc/image-version 2>/dev/null | cut -d= -f2)"
+echo "verze=$(grep -h '^imageversion=' /etc/image-version 2>/dev/null | cut -d= -f2)"
+echo "arch=$(uname -m)"
+ls /etc/opkg/*secret-feed*.conf >/dev/null 2>&1 && echo feed=1
+echo "aktivni=$(readlink /etc/init.d/softcam 2>/dev/null)"
+for f in /etc/init.d/softcam.*; do [ -e "$f" ] && echo "cam=${f#/etc/init.d/softcam.}"; done
+command -v bash >/dev/null && echo bash=1
+true`)
+	if err != nil && o == "" {
+		return nil, errors.New("přijímač neodpovídá")
+	}
+	m := map[string]any{"feed": false, "bash": false}
+	cams := []string{}
+	for _, r := range strings.Split(o, "\n") {
+		k, v, ok := strings.Cut(strings.TrimSpace(r), "=")
+		if !ok {
+			continue
+		}
+		switch k {
+		case "cam":
+			cams = append(cams, v)
+		case "feed", "bash":
+			m[k] = true
+		case "aktivni":
+			m[k] = strings.TrimPrefix(v, "softcam.")
+		default:
+			m[k] = v
+		}
+	}
+	m["softcamy"] = cams
+	m["nahrane"] = nahrane()
+	return m, nil
+}
+
+var reCam = regexp.MustCompile(`^[A-Za-z0-9._+-]{1,60}$`)
+
+// AktivujSoftcam přepne /etc/init.d/softcam na zvolený (jako menu Softcam v openATV) a spustí ho.
+func AktivujSoftcam(cam string) error {
+	if !reCam.MatchString(cam) {
+		return errors.New("neplatný softcam")
+	}
+	return spust(func(p *prubeh.Prubeh) error {
+		p.Krok("Přepínám softcam na "+cam+"…", 30)
+		o, _ := box.Prikaz(`[ -x /etc/init.d/softcam.` + cam + ` ] || { echo CHYBI; exit 0; }
+[ -e /etc/init.d/softcam ] && /etc/init.d/softcam stop >/dev/null 2>&1
+ln -sf softcam.` + cam + ` /etc/init.d/softcam && /etc/init.d/softcam start >/dev/null 2>&1; sleep 2; echo HOTOVO`)
+		if strings.Contains(o, "CHYBI") {
+			return errors.New("softcam " + cam + " v přijímači není")
+		}
+		if !strings.Contains(o, "HOTOVO") {
+			return errors.New("přepnutí se nepovedlo: " + box.Zkrat(o))
+		}
+		p.Zapis("Aktivní softcam: " + cam + ".")
+		return nil
+	})
+}
+
+// RestartSoftcam restartuje aktivní softcam.
+func RestartSoftcam() error {
+	return spust(func(p *prubeh.Prubeh) error {
+		p.Krok("Restartuji softcam…", 30)
+		o, _ := box.Prikaz(`if [ -x /etc/init.d/softcam ]; then /etc/init.d/softcam restart >/dev/null 2>&1; sleep 2; echo RESTART; else echo NIC; fi`)
+		if !strings.Contains(o, "RESTART") {
+			return errors.New("přijímač nemá nastavený softcam (/etc/init.d/softcam)")
+		}
+		p.Zapis("Softcam je restartovaný.")
+		return nil
+	})
+}
+
+// ── nahrání emulátoru nebo .ipk z počítače ───────────────────────────────
+
+const seznamNahranych = "/etc/e2studio/emulatory"
+
+var reJmeno = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,60}$`)
+
+// elfStroj: architektura z hlavičky ELF (e_machine) a sedí-li na přijímač (uname -m)
+func elfStroj(h []byte, uname string) (string, bool, error) {
+	if len(h) < 20 || !bytes.Equal(h[:4], []byte("\x7fELF")) {
+		return "", false, errors.New("soubor není program pro Linux (ELF) ani balík .ipk")
+	}
+	var bo binary.ByteOrder = binary.LittleEndian
+	if h[5] == 2 {
+		bo = binary.BigEndian
+	}
+	stroj := map[uint16]string{40: "ARM", 183: "AArch64 (ARM 64 bit)", 8: "MIPS", 42: "SH4", 62: "x86-64", 3: "x86"}
+	n := bo.Uint16(h[18:20])
+	jm := stroj[n]
+	if jm == "" {
+		jm = fmt.Sprintf("neznámá (%d)", n)
+	}
+	sedi := map[string][]uint16{"armv7l": {40}, "armv7": {40}, "armv6l": {40}, "aarch64": {183, 40}, "mips": {8}, "mipsel": {8}, "sh4": {42}, "x86_64": {62, 3}, "i686": {3}}
+	u := strings.TrimSpace(uname)
+	for _, x := range sedi[u] {
+		if x == n {
+			return jm, true, nil
+		}
+	}
+	if strings.HasPrefix(u, "mips") && n == 8 {
+		return jm, true, nil
+	}
+	return jm, false, nil
+}
+
+func nahrane() []map[string]any {
+	o, _ := box.Prikaz("cat " + seznamNahranych + " 2>/dev/null")
+	out := []map[string]any{}
+	for _, j := range strings.Fields(o) {
+		if !reJmeno.MatchString(j) {
+			continue
+		}
+		z, _ := box.Prikaz(`[ -f /usr/bin/` + j + `.pred-e2studio ] && echo Z; [ -f /usr/bin/` + j + ` ] && echo J`)
+		if !strings.Contains(z, "J") {
+			continue
+		}
+		out = append(out, map[string]any{"jmeno": j, "zaloha": strings.Contains(z, "Z")})
+	}
+	return out
+}
+
+// Nahraj: .ipk se nainstaluje přes opkg, program (OSCam, NCam…) se uloží do /usr/bin (starý se zazálohuje jen poprvé).
+func Nahraj(jmeno string, data []byte) (string, error) {
+	jmeno = path.Base(strings.ReplaceAll(jmeno, `\`, "/"))
+	if !reJmeno.MatchString(jmeno) {
+		return "", errors.New("název souboru může mít jen písmena bez háčků, číslice a . _ + -")
+	}
+	c, err := box.SFTP()
+	if err != nil {
+		return "", err
+	}
+	zapis := func(cil string) error {
+		f, err := c.Create(cil)
+		if err != nil {
+			return err
+		}
+		if _, err := f.Write(data); err != nil {
+			f.Close()
+			return err
+		}
+		return f.Close()
+	}
+	if strings.HasSuffix(jmeno, ".ipk") {
+		t := "/tmp/e2studio-" + jmeno
+		if err := zapis(t); err != nil {
+			return "", errors.New("balík nejde nahrát do /tmp: " + err.Error())
+		}
+		o, err := box.Prikaz("opkg install --force-reinstall " + t + " 2>&1; e=$?; rm -f " + t + "; exit $e")
+		Reset()
+		if err != nil {
+			return "", errors.New("instalace balíku selhala: " + box.Zkrat(o))
+		}
+		return "Balík je nainstalovaný. " + box.Zkrat(o), nil
+	}
+	u, _ := box.Prikaz("uname -m")
+	arch, sedi, err := elfStroj(data, u)
+	if err != nil {
+		return "", err
+	}
+	if !sedi {
+		return "", fmt.Errorf("program je pro procesor %s, přijímač má %s – takový by nešel spustit. Stáhni verzi pro %s", arch, strings.TrimSpace(u), strings.TrimSpace(u))
+	}
+	cil := "/usr/bin/" + jmeno
+	box.Prikaz(`[ -f ` + cil + ` ] && [ ! -f ` + cil + `.pred-e2studio ] && cp -p ` + cil + ` ` + cil + `.pred-e2studio`)
+	if err := zapis(cil + ".e2s-part"); err != nil {
+		return "", errors.New("program nejde nahrát: " + err.Error())
+	}
+	o, err := box.Prikaz(`chmod 755 ` + cil + `.e2s-part && mv -f ` + cil + `.e2s-part ` + cil + ` && mkdir -p /etc/e2studio && { grep -vx '` + jmeno + `' ` + seznamNahranych + ` 2>/dev/null; echo '` + jmeno + `'; } > ` + seznamNahranych + `.n && mv -f ` + seznamNahranych + `.n ` + seznamNahranych + ` && echo OK`)
+	if err != nil || !strings.Contains(o, "OK") {
+		return "", errors.New("program nejde uložit: " + box.Zkrat(o))
+	}
+	v, _ := box.Prikaz(`timeout 5 ` + cil + ` -V 2>&1 | head -4`)
+	zprava := "Nahráno do " + cil + " (" + arch + ")."
+	if v = strings.TrimSpace(v); v != "" {
+		zprava += " Program hlásí: " + strings.ReplaceAll(v, "\n", " · ")
+	}
+	return zprava + " Pokud ho používá aktivní softcam, restartuj softcam.", nil
+}
+
+// SmazNahrany smaže nahraný program; měl-li zálohu původního, vrátí ji.
+func SmazNahrany(jmeno string) (string, error) {
+	if !reJmeno.MatchString(jmeno) || strings.HasSuffix(jmeno, ".ipk") {
+		return "", errors.New("neplatný název")
+	}
+	o, _ := box.Prikaz("grep -qx '" + jmeno + "' " + seznamNahranych + " 2>/dev/null && echo ANO")
+	if !strings.Contains(o, "ANO") {
+		return "", errors.New(jmeno + " nenahrál tento program, smaž ho přes odinstalaci balíku")
+	}
+	c := "/usr/bin/" + jmeno
+	o, _ = box.Prikaz(`if [ -f ` + c + `.pred-e2studio ]; then mv -f ` + c + `.pred-e2studio ` + c + ` && echo VRACENO; else rm -f ` + c + ` && echo SMAZANO; fi
+grep -vx '` + jmeno + `' ` + seznamNahranych + ` > ` + seznamNahranych + `.n; mv -f ` + seznamNahranych + `.n ` + seznamNahranych)
+	switch {
+	case strings.Contains(o, "VRACENO"):
+		return "Nahraný " + jmeno + " je smazaný a původní verze vrácená. Restartuj softcam.", nil
+	case strings.Contains(o, "SMAZANO"):
+		return jmeno + " je smazaný.", nil
+	}
+	return "", errors.New("smazání se nepovedlo: " + box.Zkrat(o))
+}

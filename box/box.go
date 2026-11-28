@@ -34,6 +34,12 @@ var (
 
 var ErrNepripojeno = errors.New("přijímač není připojený")
 
+// ErrHeslo: přijímač heslo odmítl; ErrBezSSH: SSH neodpovídá (čerstvý image bez hesla mívá jen telnet)
+var (
+	ErrHeslo  = errors.New("Přijímač odmítl heslo. Zadej heslo uživatele root, u mnoha přijímačů je prázdné.")
+	ErrBezSSH = errors.New("K přijímači se nejde připojit. Zkontroluj IP adresu a že je zapnutý a ve stejné síti.")
+)
+
 // Etc: složka nastavení Enigma2; SAT_ETC jen pro zkoušky.
 func Etc() string {
 	if e := os.Getenv("SAT_ETC"); e != "" {
@@ -140,9 +146,9 @@ func Vytoc(adresa, h string) (*ssh.Client, error) {
 	k, err := ssh.Dial("tcp", net.JoinHostPort(adresa, "22"), cfg)
 	if err != nil {
 		if strings.Contains(err.Error(), "unable to authenticate") {
-			return nil, errors.New("Přijímač odmítl heslo. Zadej heslo uživatele root, u mnoha přijímačů je prázdné.")
+			return nil, ErrHeslo
 		}
-		return nil, errors.New("K přijímači se nejde připojit. Zkontroluj IP adresu a že je zapnutý a ve stejné síti.")
+		return nil, ErrBezSSH
 	}
 	return k, nil
 }
