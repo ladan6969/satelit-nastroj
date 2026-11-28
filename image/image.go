@@ -112,9 +112,11 @@ type Prijimac struct {
 }
 
 type Slot struct {
-	Cislo    int    `json:"cislo"`
-	Aktualni bool   `json:"aktualni"`
-	Popis    string `json:"popis"`
+	Cislo     int    `json:"cislo"`
+	Aktualni  bool   `json:"aktualni"`
+	Popis     string `json:"popis"`
+	Image     string `json:"image"` // „openatv 7.5.1“, „neznámý image“, "" = prázdný
+	Sestaveni string `json:"sestaveni,omitempty"`
 }
 
 type Disk struct {
@@ -127,9 +129,23 @@ echo "host=$(cat /etc/hostname 2>/dev/null)"
 command -v ofgwrite >/dev/null && echo ofg=1
 A=$(cat /boot/STARTUP 2>/dev/null)
 for f in /boot/STARTUP_[0-9]*; do [ -f "$f" ] || continue; n=${f##*_}; case "$n" in *[!0-9]*) continue;; esac
- r=$(grep -o 'root=[^ ]*' "$f" | head -1); k=$(grep -o 'kernel[0-9]*' "$f" | head -1)
- if [ "$(cat "$f")" = "$A" ]; then echo "slot=$n|1|$k $r"; else echo "slot=$n|0|$k $r"; fi
+ r=$(grep -o 'root=[^ ]*' "$f" | head -1 | cut -d= -f2-); sd=$(grep -o 'rootsubdir=[^ ]*' "$f" | head -1 | cut -d= -f2-)
+ k=$(grep -o 'kernel[0-9]*' "$f" | head -1); akt=0; [ "$(cat "$f")" = "$A" ] && akt=1
+ iv=; odp=
+ if [ $akt = 1 ]; then iv=/etc/image-version
+ else
+  mp=$(grep "^$r " /proc/mounts | head -1 | cut -d' ' -f2)
+  t=$(blkid "$r" 2>/dev/null | grep -o ' TYPE="[^"]*"' | cut -d'"' -f2)
+  if [ -z "$mp" ] && [ -b "$r" ] && [ -n "$t" ]; then mkdir -p /tmp/e2s-slot && mount -t "$t" -o ro "$r" /tmp/e2s-slot 2>/dev/null && mp=/tmp/e2s-slot && odp=1; fi
+  [ -n "$mp" ] && iv="$mp/$sd/etc/image-version"
+ fi
+ o=
+ if [ -n "$iv" ] && [ -f "$iv" ]; then o="$(grep -h '^distro=' "$iv" | cut -d= -f2) $(grep -h '^imageversion=' "$iv" | cut -d= -f2)|$(grep -hE '^(imagebuild|build)=' "$iv" | head -1 | cut -d= -f2)"
+ elif [ -n "$iv" ] && [ -d "${iv%/etc/image-version}/etc" ]; then o="neznámý image|"; fi
+ [ "$odp" = 1 ] && umount /tmp/e2s-slot 2>/dev/null
+ echo "slot=$n|$akt|$k $r${sd:+ $sd}|$o"
 done
+rmdir /tmp/e2s-slot 2>/dev/null
 for d in /media/hdd /media/usb /media/mmc /media/sdcard /media/usb2; do
  mountpoint -q "$d" 2>/dev/null || continue
  echo "disk=$d|$(df -k "$d" | tail -1 | awk '{print $(NF-2)}')"
@@ -163,10 +179,14 @@ func InfoPrijimace() (*Prijimac, error) {
 		case "ofg":
 			p.Ofgwrite = true
 		case "slot":
-			x := strings.SplitN(v, "|", 3)
-			if len(x) == 3 {
+			x := strings.SplitN(v, "|", 5)
+			if len(x) >= 3 {
 				n, _ := strconv.Atoi(x[0])
-				p.Sloty = append(p.Sloty, Slot{Cislo: n, Aktualni: x[1] == "1", Popis: strings.TrimSpace(x[2])})
+				sl := Slot{Cislo: n, Aktualni: x[1] == "1", Popis: strings.TrimSpace(x[2])}
+				if len(x) == 5 {
+					sl.Image, sl.Sestaveni = strings.TrimSpace(x[3]), strings.TrimSpace(x[4])
+				}
+				p.Sloty = append(p.Sloty, sl)
 			}
 		case "disk":
 			x := strings.SplitN(v, "|", 2)
@@ -505,4 +525,33 @@ func UklidStare() {
 			os.Remove(f)
 		}
 	}
+}
+
+// SpustSlot restartuje přijímač do jiného slotu multibootu (jako menu multibootu v přijímači).
+func SpustSlot(n int) error {
+	p, err := InfoPrijimace()
+	if err != nil {
+		return err
+	}
+	var sl *Slot
+	for i := range p.Sloty {
+		if p.Sloty[i].Cislo == n {
+			sl = &p.Sloty[i]
+		}
+	}
+	switch {
+	case sl == nil:
+		return errors.New("takový slot přijímač nemá")
+	case sl.Aktualni:
+		return errors.New("tento slot už běží")
+	case sl.Image == "":
+		return errors.New("slot je prázdný – nejdřív do něj nahraj image")
+	case strings.Contains(box.API("/web/timerlist"), "<e2state>2"):
+		return errors.New("přijímač právě nahrává, restartuj až po skončení nahrávání")
+	}
+	o, _ := box.Prikaz(fmt.Sprintf("cp /boot/STARTUP_%d /boot/STARTUP && sync && echo OK && (sleep 2; reboot) >/dev/null 2>&1 </dev/null &", n))
+	if !strings.Contains(o, "OK") {
+		return errors.New("přepnutí slotu se nepovedlo: " + box.Zkrat(o))
+	}
+	return nil
 }

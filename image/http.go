@@ -70,6 +70,17 @@ func Pridej(m *http.ServeMux, h web.H) {
 		}
 		h.JSN(w, map[string]any{})
 	})
+	m.HandleFunc("/img/slot", func(w http.ResponseWriter, r *http.Request) {
+		var q struct{ Slot int }
+		if !h.Smi(w, r) || r.Method != "POST" || h.Cti(r, &q) != nil {
+			return
+		}
+		if err := SpustSlot(q.Slot); err != nil {
+			h.Chyba(w, err)
+			return
+		}
+		h.JSN(w, map[string]any{"zprava": "Přijímač se restartuje do slotu. Spojení se přeruší – po naběhnutí se připoj znovu (jiný image může mít jiné heslo)."})
+	})
 	m.HandleFunc("/img/uloha", func(w http.ResponseWriter, r *http.Request) {
 		if h.Smi(w, r) {
 			h.JSN(w, Uloha.Stav())

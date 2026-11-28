@@ -6,8 +6,9 @@
   function chyba(elm, t) { elm.className = 'err'; elm.textContent = t }
   function zdroj() { var b = document.querySelector('input[name=iz]:checked').value === 'box'; $('izbox').hidden = !b; $('izpc').hidden = b }
   [].forEach.call(document.querySelectorAll('input[name=iz]'), function (r) { r.onchange = zdroj });
-  function info() {
-    jq('/img/info', null, function (d) {
+  function info() { jq('/img/info', null, vypln) }
+  function vypln(d) {
+    {
       if (!d || d.chyba) { $('ipi').textContent = (d && d.chyba) || 'Program neodpovídá.'; return }
       IP = d.prijimac;
       $('ipi').textContent = 'Přijímač ' + (IP.model || '?') + (IP.multi ? ', multiboot se ' + IP.sloty.length + ' sloty' : ', bez multibootu') + '. Volno: ' + (IP.disky.map(function (x) { return x.cesta + ' ' + Math.round(x.volnoMB / 1024) + ' GB' }).join(', ') || 'žádný disk ani USB') + '.';
@@ -15,7 +16,8 @@
       IP.zipy.forEach(function (z) { var o = el('option', '', z.jmeno + ' (' + mb(z.vel) + ')'); o.value = z.jmeno; s.appendChild(o) });
       if (!IP.zipy.length) { var o = el('option', '', 'V přijímači žádný ZIP není (hledám v /media/*/images)'); o.value = ''; s.appendChild(o) }
       if (d.uloha && d.uloha.bezi) { $('iro').hidden = false; $('ipr').hidden = false; stav() }
-    })
+      sloty()
+    }
   }
   function ukaz(r) {
     RO = r; $('iro').hidden = false; $('ipr').hidden = true; $('ipv').textContent = '';
@@ -26,10 +28,51 @@
     $('irpl').hidden = r.modelSedi; $('irp').checked = false;
     var sl = $('iss'); sl.innerHTML = ''; $('isl').hidden = !(IP && IP.multi);
     if (IP && IP.multi) {
-      IP.sloty.forEach(function (x) { var o = el('option', '', 'Slot ' + x.cislo + (x.aktualni ? ' – běžící systém' : '') + ' (' + x.popis + ')'); o.value = x.cislo; sl.appendChild(o) });
-      var jiny = IP.sloty.filter(function (x) { return !x.aktualni })[0]; if (jiny) sl.value = jiny.cislo; slot()
+      IP.sloty.forEach(function (x) { var o = el('option', '', 'Slot ' + x.cislo + ' – ' + (x.aktualni ? 'běžící: ' : '') + popisSlotu(x) + (x.image && !x.aktualni ? ' (přepíše se)' : '')); o.value = x.cislo; sl.appendChild(o) });
+      // předvolit volný slot, jinak první neběžící
+      var jiny = IP.sloty.filter(function (x) { return !x.aktualni && !x.image })[0] || IP.sloty.filter(function (x) { return !x.aktualni })[0]; if (jiny) sl.value = jiny.cislo; slot()
     }
   }
+  function popisSlotu(x) { return x.image ? x.image + (x.sestaveni ? ' (' + x.sestaveni + ')' : '') : 'prázdný' }
+  function vykresliSloty(u, zpr, sl) {
+    u.innerHTML = '';
+    sl.forEach(function (x) {
+      var r = el('div', 'slr'); r.appendChild(el('b', '', 'Slot ' + x.cislo));
+      var i = el('span', 'si', popisSlotu(x)); if (!x.image) i.className = 'si s'; r.appendChild(i);
+      if (x.aktualni) r.appendChild(el('span', 'tag', 'běží'));
+      else if (!x.image) r.appendChild(el('span', 'tag pr', 'volný'));
+      else {
+        var b = el('button', 'd', 'Spustit tento slot'); b.type = 'button';
+        b.onclick = function () {
+          if (!confirm('Restartovat přijímač do slotu ' + x.cislo + ' (' + popisSlotu(x) + ')? Spojení se přeruší.')) return;
+          post('/img/slot', { Slot: x.cislo }, function (d) { zpr.className = (!d || d.chyba) ? 'err' : 'ok'; zpr.textContent = !d ? 'Program neodpovídá.' : (d.chyba || d.zprava) })
+        };
+        r.appendChild(b)
+      }
+      u.appendChild(r)
+    })
+  }
+  function sloty() {
+    $('isk').hidden = !(IP && IP.multi); if (!IP || !IP.multi) return;
+    vykresliSloty($('isl2'), $('isz'), IP.sloty)
+  }
+  // přehled hned po připojení (obrazovka Přijímač): model, image, disky, sloty
+  window.prehledPrijimace = function (d, ip) {
+    $('pp').hidden = false; $('ppz').textContent = '';
+    $('ppi').innerHTML = ''; $('pps').innerHTML = '';
+    var radek = function (k, v) { var r = el('div', 'slr'); r.appendChild(el('b', '', k)); r.appendChild(el('span', 'si', v)); $('ppi').appendChild(r); return r };
+    radek('Model', (d.model || '?') + ' · ' + ip);
+    radek('Image', d.image || '?');
+    var dr = radek('Disky', 'Načítám…'), mb = radek('Multiboot', 'Zjišťuji, co je ve slotech…');
+    jq('/img/info', null, function (x) {
+      if (!x || x.chyba) { mb.lastChild.textContent = (x && x.chyba) || 'Nepodařilo se zjistit.'; dr.lastChild.textContent = ''; return }
+      IP = x.prijimac;
+      dr.lastChild.textContent = IP.disky.length ? IP.disky.map(function (k) { return k.cesta + ' – volno ' + (k.volnoMB >= 1024 ? Math.round(k.volnoMB / 1024) + ' GB' : k.volnoMB + ' MB') }).join(', ') : 'žádný disk ani USB';
+      if (!IP.multi) { mb.lastChild.textContent = 'ne – jeden systém (nový image přepíše běžící)'; return }
+      mb.lastChild.textContent = IP.sloty.length + ' sloty:'; vykresliSloty($('pps'), $('ppz'), IP.sloty);
+      hotovo = true; vypln(x)
+    })
+  };
   function slot() { var x = IP && IP.sloty.filter(function (s) { return s.cislo === +$('iss').value })[0]; $('irs').disabled = !x || x.aktualni }
   $('iss').onchange = slot;
   $('ifn').onclick = function () {

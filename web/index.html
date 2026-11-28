@@ -48,6 +48,8 @@ button.mx{color:#a1260f}button.mx:hover:not(:disabled){background:#fdecea;border
 .fsl li{padding:3px 9px;font-size:.92rem}.fsl li .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fsl li .v2{margin:0;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .fsl li.x,.fsl li.s{display:block}
+.slr{display:flex;gap:12px;align-items:center;padding:9px 0;border-bottom:1px solid #edf1f6}.slr:last-child{border-bottom:0}.slr b{min-width:58px}.slr .si{flex:1}
+.slr .tag{font-size:.75rem;font-weight:600;padding:2px 8px;border-radius:10px;background:#e2f5ea;color:#08703f}.slr .tag.pr{background:#eef1f5;color:#566377}
 /* ── vzhled 28. 11. 2026: tmavý panel, světlý obsah, vysoký kontrast ── */
 body{background:#e9edf3;font-size:15.5px}
 nav{background:#101a29;border-right:0;color:#dbe3ee;padding:20px 12px;box-shadow:2px 0 10px rgba(10,20,35,.18)}
@@ -93,6 +95,7 @@ button.d{background:#fff;color:#1557b0;border:1px solid #b7cbe6}button.d:hover:n
 <label class="p" for="tnh">Nové heslo root</label><input type="password" id="tnh" autocomplete="new-password">
 <label class="p" for="tnh2">Nové heslo znovu</label><input type="password" id="tnh2" autocomplete="new-password">
 <div class="rad"><button id="tnb" type="button">Nastavit heslo a připojit</button><span id="tnz"></span></div></div></section>
+<section class="k" id="pp" hidden><h2>Přehled přijímače</h2><div id="ppi"></div><div id="pps" style="margin-top:6px"></div><div id="ppz" style="margin-top:8px"></div></section>
 </div>
 <div data-view="upravy" hidden><div id="volby" hidden style="display:grid;gap:18px">
 <section class="k"><h2>Co chceš udělat</h2>
@@ -200,6 +203,7 @@ button.d{background:#fff;color:#1557b0;border:1px solid #b7cbe6}button.d:hover:n
 <pre id="elogt" hidden class="txt" style="white-space:pre-wrap;overflow:auto;max-height:60vh"></pre></section>
 </div>
 <div data-view="image" hidden>
+<section class="k" id="isk" hidden><h2>Multiboot – co je ve slotech</h2><div id="isl2"></div><div id="isz" style="margin-top:8px"></div></section>
 <section class="k"><h2>Nahrát image ze ZIPu</h2><div id="ipi" class="s">Načítám…</div>
 <label class="p">Odkud je ZIP</label>
 <label class="v"><input type="radio" name="iz" value="pc" checked> Z počítače</label>
@@ -268,7 +272,7 @@ $('sp').onclick=function(){var v={Srvid:$('sr').checked,OscamDir:oscam(),Instalo
 function zpet(co){var s=$('zv');s.className='s';s.textContent='Pracuji…';post('/zpet',{Co:co,Dir:co==='srvid'?oscam():$('dir').value},function(d){if(!d||d.chyba){s.className='err';s.textContent=(d&&d.chyba)||'Program neodpovídá.';return}s.className='ok';s.textContent=d.zprava})}
 function ukazView(v){if(window['otevri_'+v])window['otevri_'+v]();[].forEach.call(document.querySelectorAll('[data-view]'),function(e){e.hidden=e.getAttribute('data-view')!==v});[].forEach.call(document.querySelectorAll('nav a'),function(a){a.classList.toggle('on',a.getAttribute('data-v')===v)});window.dispatchEvent(new Event('resize'));window.scrollTo(0,0)}
 [].forEach.call(document.querySelectorAll('nav a'),function(a){a.onclick=function(){ukazView(a.getAttribute('data-v'))}});
-function pripojeno(d,ip){if(window.spravaReset)spravaReset();[].forEach.call(document.querySelectorAll('nav a.dis'),function(a){a.classList.remove('dis')});$('navbox').textContent=(d.model||'Přijímač')+' · '+ip;$('navbox').classList.add('zap');ukazView('upravy')}
+function pripojeno(d,ip){if(window.spravaReset)spravaReset();if(window.prehledPrijimace)prehledPrijimace(d,ip);[].forEach.call(document.querySelectorAll('nav a.dis'),function(a){a.classList.remove('dis')});$('navbox').textContent=(d.model||'Přijímač')+' · '+ip;$('navbox').classList.add('zap');ukazView('prijimac')}
 function akt(cb,znovu){jq(znovu?'/aktualizace/zjistit':'/aktualizace',null,function(d){var n=d&&d.nova;if(n){$('akts').textContent='Je k dispozici nová verze '+n.verze+(n.poznamka?' – '+n.poznamka:'')+'.';$('akt').hidden=false}cb&&cb(d)})}
 $('aktb').onclick=function(){var b=this;b.disabled=true;$('akts').textContent='Stahuji a ověřuji novou verzi…';post('/aktualizace',{},function(d){if(!d||d.chyba){b.disabled=false;$('akts').textContent=(d&&d.chyba)||'Program neodpovídá.';return}$('akts').textContent=d.zprava;b.hidden=true})};
 $('aktz').onclick=function(){$('aktzs').className='s';$('aktzs').textContent='Zjišťuji…';akt(function(d){$('aktzs').className=d&&!d.chyba?'s':'err';$('aktzs').textContent=!d?'Program neodpovídá.':d.chyba?d.chyba:d.nova?'Nová verze je nahoře na stránce.':'Máš nejnovější verzi.'},1)};
