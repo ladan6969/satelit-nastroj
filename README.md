@@ -39,9 +39,15 @@ Navazuje na program *CANAL+ a picony* (`canalplus-picony.exe`, verze do 0.3.3).
 Potřebuje Go 1.22 nebo novější.
 
 ```sh
-GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/e2studio.exe .
+./sestavit.sh      # dist/e2studio.exe + dist/e2studio-win7.exe
 go test ./...
 ```
+
+### Windows 7 a 8
+
+Go od verze 1.21 Windows 7/8 nepodporuje, proto `sestavit.sh` staví ještě `dist/e2studio-win7.exe` pomocí Go 1.20
+(dočasný `go_win7.mod` s `go 1.20`). Ta se aktualizuje z `version_win7.json`. Kód proto nesmí používat novinky
+z Go 1.21+ (`min`, `max`, `slices`, `maps`, smyčky `for i := range 10`…).
 
 ## Struktura
 

@@ -257,6 +257,7 @@ button.d{background:#fff;color:#1557b0;border:1px solid #b7cbe6}button.d:hover:n
 </div>
 </div></div>
 <script>
+if(!window.fetch||!window.Promise){document.body.innerHTML='<div style="max-width:620px;margin:60px auto;font:17px/1.6 Segoe UI,Arial,sans-serif;color:#17202e;padding:0 20px"><h1 style="font-size:1.4rem">Tento prohlížeč je příliš starý</h1><p>E2 Studio potřebuje Chrome, Firefox nebo Edge (na Windows 7 např. Chrome 109 nebo Firefox ESR 115). Zkopíruj adresu z řádku nahoře a otevři ji v jednom z nich. Adresa je i v černém okně programu.</p></div>';throw 0}
 var T='@TOKEN@',$=function(i){return document.getElementById(i)},tm=null,inf=null;
 function jq(u,o,cb){fetch(u+'?t='+T,o||{}).then(function(r){return r.json()}).then(cb).catch(function(){cb(null)})}
 function post(u,d,cb){jq(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)},cb)}
