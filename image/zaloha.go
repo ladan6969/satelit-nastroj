@@ -217,7 +217,7 @@ func SmazZip(cesta string) error {
 
 // StahniZip pošle ZIP z přijímače do prohlížeče (uloží se do Stažených souborů).
 func StahniZip(w http.ResponseWriter, cesta string) error {
-	if !reZaloha.MatchString(cesta) || strings.Contains(cesta, "..") {
+	if !(reZaloha.MatchString(cesta) || reNast.MatchString(cesta)) || strings.Contains(cesta, "..") {
 		return errors.New("neplatná cesta")
 	}
 	c, err := box.SFTP()
@@ -232,7 +232,11 @@ func StahniZip(w http.ResponseWriter, cesta string) error {
 	if st, err := f.Stat(); err == nil {
 		w.Header().Set("Content-Length", strconv.FormatInt(st.Size(), 10))
 	}
-	w.Header().Set("Content-Type", "application/zip")
+	if strings.HasSuffix(cesta, ".zip") {
+		w.Header().Set("Content-Type", "application/zip")
+	} else {
+		w.Header().Set("Content-Type", "application/gzip")
+	}
 	w.Header().Set("Content-Disposition", `attachment; filename="`+path.Base(cesta)+`"`)
 	_, err = f.WriteTo(w)
 	if err != nil && err != io.EOF {

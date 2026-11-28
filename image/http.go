@@ -165,6 +165,79 @@ func Pridej(m *http.ServeMux, h web.H) {
 		}
 		h.JSN(w, map[string]any{})
 	})
+	m.HandleFunc("/img/nast/seznam", func(w http.ResponseWriter, r *http.Request) {
+		if !h.Smi(w, r) {
+			return
+		}
+		z, err := SeznamNastaveni()
+		if err != nil {
+			h.Chyba(w, err)
+			return
+		}
+		h.JSN(w, map[string]any{"zalohy": z})
+	})
+	m.HandleFunc("/img/nast/zaloha", func(w http.ResponseWriter, r *http.Request) {
+		if !h.Smi(w, r) || r.Method != "POST" {
+			return
+		}
+		if err := NastaveniZaloha(); err != nil {
+			h.Chyba(w, err)
+			return
+		}
+		h.JSN(w, map[string]any{})
+	})
+	m.HandleFunc("/img/nast/obnovit", func(w http.ResponseWriter, r *http.Request) {
+		var q struct {
+			Cesta   string
+			Pluginy bool
+		}
+		if !h.Smi(w, r) || r.Method != "POST" || h.Cti(r, &q) != nil {
+			return
+		}
+		if err := ObnovNastaveni(q.Cesta, q.Pluginy); err != nil {
+			h.Chyba(w, err)
+			return
+		}
+		h.JSN(w, map[string]any{})
+	})
+	m.HandleFunc("/img/nast/smazat", func(w http.ResponseWriter, r *http.Request) {
+		var q struct{ Cesta string }
+		if !h.Smi(w, r) || r.Method != "POST" || h.Cti(r, &q) != nil {
+			return
+		}
+		if err := SmazNastaveni(q.Cesta); err != nil {
+			h.Chyba(w, err)
+			return
+		}
+		h.JSN(w, map[string]any{})
+	})
+	m.HandleFunc("/img/nast/nahrat", func(w http.ResponseWriter, r *http.Request) {
+		if !h.Smi(w, r) || r.Method != "POST" {
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 210<<20)
+		mr, err := r.MultipartReader()
+		if err != nil {
+			h.Chyba(w, errors.New("soubor se nenahrál"))
+			return
+		}
+		for {
+			part, err := mr.NextPart()
+			if err != nil {
+				h.Chyba(w, errors.New("v požadavku chybí soubor"))
+				return
+			}
+			if part.FormName() == "soubor" {
+				t, err := NahrajNastaveni(part)
+				if err != nil {
+					h.Chyba(w, err)
+					return
+				}
+				h.JSN(w, map[string]any{"zprava": t})
+				return
+			}
+		}
+	})
 	m.HandleFunc("/img/uloha", func(w http.ResponseWriter, r *http.Request) {
 		if h.Smi(w, r) {
 			h.JSN(w, Uloha.Stav())

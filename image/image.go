@@ -327,10 +327,12 @@ func RozeberBox(cesta string) (*Rozbor, error) {
 // ── nahrání a flash ──────────────────────────────────────────────────────
 
 type Volby struct {
-	Slot      int  // 0 = bez multibootu
-	Restart   bool // po flashi jiného slotu do něj restartovat
-	Nanecisto bool // ofgwrite -n
-	CiziModel bool // uživatel potvrdil image, jehož model se neověřil
+	Slot           int  // 0 = bez multibootu
+	Restart        bool // po flashi jiného slotu do něj restartovat
+	Nanecisto      bool // ofgwrite -n
+	CiziModel      bool // uživatel potvrdil image, jehož model se neověřil
+	Obnovit        bool // po nahrání obnovit nastavení ze zálohy (FastRestore v novém image)
+	ObnovitPluginy bool
 }
 
 func Flash(v Volby) error {
@@ -405,6 +407,15 @@ func flash(r *Rozbor, v Volby, p *prubeh.Prubeh) error {
 		return err
 	}
 	p.Zapis(fmt.Sprintf("Image %s je připravený v %s.", r.Nazev, cil))
+	if !v.Obnovit && !v.Nanecisto { // staré příznaky by nový image nečekaně obnovil
+		box.Prikaz("rm -f /media/*/images/config/settings /media/*/images/config/plugins /media/*/images/config/noplugins")
+	}
+	if v.Obnovit && !v.Nanecisto {
+		if err := priznakObnovy(disk, v.ObnovitPluginy); err != nil {
+			return err
+		}
+		p.Zapis("Po prvním startu nového image se obnoví nastavení" + map[bool]string{true: " i pluginy", false: ""}[v.ObnovitPluginy] + " ze zálohy (jen když je nový image stejná distribuce).")
+	}
 	par := "-k -r"
 	if pr.Multi {
 		par += fmt.Sprintf(" -m%d", v.Slot)

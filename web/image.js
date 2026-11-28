@@ -16,7 +16,7 @@
       IP.zipy.forEach(function (z) { var o = el('option', '', z.jmeno + ' (' + mb(z.vel) + ')'); o.value = z.jmeno; s.appendChild(o) });
       if (!IP.zipy.length) { var o = el('option', '', 'V přijímači žádný ZIP není (hledám v /media/*/images)'); o.value = ''; s.appendChild(o) }
       if (d.uloha && d.uloha.bezi) { $('iro').hidden = false; $('ipr').hidden = false; stav() }
-      sloty(); onSloty(); onDistribuce(); zaloha()
+      sloty(); onSloty(); onDistribuce(); zaloha(); nast()
     }
   }
   function ukaz(r) {
@@ -92,7 +92,7 @@
   };
   $('ifl').onclick = function () {
     if (!RO) return;
-    var nn = $('inn').checked, v = { Slot: IP && IP.multi ? +$('iss').value : 0, Restart: $('irs').checked && !$('irs').disabled, Nanecisto: nn, CiziModel: $('irp').checked };
+    var nn = $('inn').checked, v = { Slot: IP && IP.multi ? +$('iss').value : 0, Restart: $('irs').checked && !$('irs').disabled, Nanecisto: nn, CiziModel: $('irp').checked, Obnovit: $('izob').checked, ObnovitPluginy: $('izobp').checked };
     if (!RO.modelSedi && !v.CiziModel) return chyba($('ipv'), 'Image se nepodařilo ověřit pro tento přijímač. Zaškrtni potvrzení, jen když víš, že je správný.');
     var kam = IP && IP.multi ? 'slotu ' + v.Slot : 'přijímače (přepíše běžící systém)';
     if (!nn && !confirm('Opravdu nahrát ' + RO.nazev + ' do ' + kam + '? Všechno v něm se přepíše.')) return;
@@ -160,7 +160,7 @@
     var kam = multi ? 'slotu ' + slot + (x && x.image ? ' (teď ' + popisSlotu(x) + ' – přepíše se)' : '') + (x && x.aktualni ? ' – BĚŽÍCÍ SYSTÉM' : '') : 'přijímače (přepíše běžící systém)';
     if (!nn && !confirm('Stáhnout ' + s.nazev + ' a nahrát ho do ' + kam + '?')) return;
     z.textContent = ''; $('ipr').hidden = false; $('ipv').textContent = '';
-    post('/img/online/flash', { Odkaz: s.odkaz, Slot: slot, Restart: $('iors').checked && !$('iors').disabled, Nanecisto: nn }, function (d) { if (!d || d.chyba) { $('ipr').hidden = true; return chyba(z, (d && d.chyba) || 'Program neodpovídá.') } stav(); $('ipr').scrollIntoView({ behavior: 'smooth' }) })
+    post('/img/online/flash', { Odkaz: s.odkaz, Slot: slot, Restart: $('iors').checked && !$('iors').disabled, Nanecisto: nn, Obnovit: $('ioob').checked, ObnovitPluginy: $('ioobp').checked }, function (d) { if (!d || d.chyba) { $('ipr').hidden = true; return chyba(z, (d && d.chyba) || 'Program neodpovídá.') } stav(); $('ipr').scrollIntoView({ behavior: 'smooth' }) })
   };
   function doSlotu(n) {
     ukazView('image');
@@ -188,6 +188,45 @@
     $('izz').textContent = ''; $('ipr').hidden = false; $('ipv').textContent = '';
     post('/img/zaloha', { Slot: slot }, function (d) { if (!d || d.chyba) { $('ipr').hidden = true; return chyba($('izz'), (d && d.chyba) || 'Program neodpovídá.') } stav(); $('ipr').scrollIntoView({ behavior: 'smooth' }) })
   };
+  // ── záloha nastavení a pluginů ──
+  function nast() {
+    jq('/img/nast/seznam', null, function (d) {
+      var l = $('inl'); l.innerHTML = ''; l.className = '';
+      if (!d || d.chyba) { l.className = 'err'; l.textContent = (d && d.chyba) || 'Program neodpovídá.'; return }
+      var ma = d.zalohy.some(function (z) { return z.hlavni });
+      ['io', 'iz'].forEach(function (p) { $(p + 'ob').disabled = !ma; if (!ma) $(p + 'ob').checked = false; $(p + 'ob').parentNode.title = ma ? '' : 'Nejdřív vytvoř zálohu nastavení' });
+      if (!d.zalohy.length) { l.className = 's'; l.textContent = 'V přijímači zatím žádná záloha nastavení není.'; return }
+      d.zalohy.forEach(function (z) {
+        var r = el('div', 'slr'), cs = z.cesta.split('/'), jm = cs[2] + ' · ' + cs[4];
+        var t = el('span', 'si', jm); t.title = z.cesta; r.appendChild(t);
+        var dv = el('span', 's', datumOn(z.cas) + ' · ' + (z.vel >= 1048576 ? Math.round(z.vel / 1048576) + ' MB' : Math.max(1, Math.round(z.vel / 1024)) + ' kB')); dv.style.whiteSpace = 'nowrap'; r.appendChild(dv);
+        if (z.hlavni) r.appendChild(el('span', 'tag', 'aktuální'));
+        var a = el('a', 'm', 'Stáhnout'); a.href = '/img/zip/stahnout?t=' + T + '&cesta=' + encodeURIComponent(z.cesta); a.setAttribute('download', z.cesta.split('/').pop());
+        a.style.cssText = 'text-decoration:none;border:1px solid #c3cfde;border-radius:6px;padding:4px 10px;font-size:.85rem;color:#1d3554;background:#fff'; r.appendChild(a);
+        var o = el('button', 'm', 'Obnovit'); o.type = 'button';
+        o.onclick = function () {
+          var pl = $('inpl').checked;
+          if (!confirm('Obnovit nastavení' + (pl ? ' a pluginy' : '') + ' ze zálohy ' + jm + '? GUI se zastaví, nastavení se přepíše a přijímač se restartuje.')) return;
+          $('ipr').hidden = false; $('ipv').textContent = '';
+          post('/img/nast/obnovit', { Cesta: z.cesta, Pluginy: pl }, function (x) { if (!x || x.chyba) { $('ipr').hidden = true; return chyba($('inz'), (x && x.chyba) || 'Program neodpovídá.') } stav(); $('ipr').scrollIntoView({ behavior: 'smooth' }) })
+        };
+        r.appendChild(o);
+        var m = el('button', 'm mx', 'Smazat'); m.type = 'button';
+        m.onclick = function () { if (!confirm('Smazat zálohu ' + jm + '?')) return; post('/img/nast/smazat', { Cesta: z.cesta }, function (x) { if (!x || x.chyba) return chyba($('inz'), (x && x.chyba) || 'Program neodpovídá.'); $('inz').className = 'ok'; $('inz').textContent = 'Smazáno.'; nast() }) };
+        r.appendChild(m); l.appendChild(r)
+      })
+    })
+  }
+  $('inb').onclick = function () {
+    $('inz').textContent = ''; $('ipr').hidden = false; $('ipv').textContent = '';
+    post('/img/nast/zaloha', {}, function (d) { if (!d || d.chyba) { $('ipr').hidden = true; return chyba($('inz'), (d && d.chyba) || 'Program neodpovídá.') } stav() })
+  };
+  $('infn').onclick = function () {
+    var f = $('inf').files[0], z = $('inz'); if (!f) return chyba(z, 'Vyber soubor enigma2settingsbackup.tar.gz.');
+    var fd = new FormData(); fd.append('soubor', f); z.className = 's'; z.textContent = 'Nahrávám ' + f.name + '…';
+    fetch('/img/nast/nahrat?t=' + T, { method: 'POST', body: fd }).then(function (r) { return r.json() }).then(function (d) { if (!d || d.chyba) return chyba(z, (d && d.chyba) || 'Program neodpovídá.'); z.className = 'ok'; z.textContent = d.zprava; nast() }).catch(function () { chyba(z, 'Program neodpovídá.') })
+  };
+  ['io', 'iz'].forEach(function (p) { $(p + 'ob').onchange = function () { $(p + 'obpl').hidden = !$(p + 'ob').checked }; $(p + 'obpl').hidden = true });
   var hotovo = false;
   window.otevri_image = function () { if (!hotovo) { hotovo = true; info() } };
   var puv = window.spravaReset;

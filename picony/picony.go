@@ -323,7 +323,7 @@ func nahrajPicony(ipk, dir, styl string, moje map[string]bool, rozbalit bool, p 
 		}
 		n++
 		if n%500 == 0 {
-			p.Krok(fmt.Sprintf("Nahrávám picony do přijímače… %d", n), 45+int(50*min(n, 30000)/30000))
+			p.Krok(fmt.Sprintf("Nahrávám picony do přijímače… %d", n), 45+int(50*minInt(n, 30000)/30000))
 		}
 		chci := true
 		if m := reKlic.FindStringSubmatch(jm); moje != nil {
@@ -663,3 +663,11 @@ func Nabidka() (map[string]any, error) {
 
 // NastavZdroj: jiná adresa nabídky z ladan.cz (SAT_PICONY, jen pro zkoušky).
 func NastavZdroj(u string) { hostovaneURL = u }
+
+// minInt: místo vestavěné min() (Go 1.21+), aby šlo sestavit i Go 1.20 pro Windows 7
+func minInt(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}

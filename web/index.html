@@ -208,6 +208,11 @@ button.d{background:#fff;color:#1557b0;border:1px solid #b7cbe6}button.d:hover:n
 <div id="izss"><label class="p" for="izsl">Co zálohovat</label><select id="izsl"></select></div>
 <div class="rad"><button id="izb" type="button">Zálohovat image</button><span id="izz"></span></div>
 <h3 style="font-size:1rem;margin:18px 0 4px">Image a zálohy v přijímači</h3><div id="izl" class="s">Načítám…</div></section>
+<section class="k" id="inast"><h2>Záloha nastavení a pluginů</h2><p class="s" style="margin:0 0 6px;font-size:.9rem">Jako Software → Zálohovat nastavení v přijímači: kanály, nastavení, OSCam, síť, cron a seznam doinstalovaných pluginů. Uloží se do /media/…/backup_<i>distribuce_model</i>, kde ji po nahrání nového image najde přijímač.</p>
+<div class="rad"><button id="inb" type="button">Zálohovat nastavení a pluginy</button><span id="inz"></span></div>
+<label class="v" style="margin-top:10px"><input type="checkbox" id="inpl" checked><span>Při obnově doinstalovat i pluginy ze zálohy</span></label>
+<div id="inl" class="s" style="margin-top:6px">Načítám…</div>
+<div class="rad"><input type="file" id="inf" accept=".gz,.tar.gz"><button class="d" id="infn" type="button">Nahrát zálohu z počítače</button></div></section>
 <section class="k" id="ion"><h2>Image z internetu</h2><p class="s" style="margin:0 0 6px;font-size:.9rem">Jako Software → Flash Online v přijímači: stejné seznamy image pro model přijímače. Image stáhne počítač, do přijímače nahraje jen kernel a rootfs.</p>
 <div id="ioss"><label class="p" for="ios">Do slotu</label><select id="ios"></select></div>
 <label class="p" for="iod">Distribuce</label><select id="iod"><option value="">Načítám…</option></select>
@@ -215,6 +220,8 @@ button.d{background:#fff;color:#1557b0;border:1px solid #b7cbe6}button.d:hover:n
 <label class="p" for="iof">Image</label><select id="iof"></select>
 <div id="iom" style="margin-top:10px"></div>
 <label class="v" id="iorsl"><input type="checkbox" id="iors" checked><span>Po nahrání restartovat do tohoto slotu</span></label>
+<label class="v"><input type="checkbox" id="ioob"><span>Po prvním startu obnovit nastavení ze zálohy (jen stejná distribuce, např. openATV → openATV)</span></label>
+<label class="v pod" id="ioobpl"><input type="checkbox" id="ioobp" checked><span>i pluginy</span></label>
 <label class="v"><input type="checkbox" id="ionn"><span>Jen zkouška nanečisto (ofgwrite -n) – nic se nezapíše</span></label>
 <div class="rad"><button id="ionb" type="button">Stáhnout a nahrát do přijímače</button><button class="d" id="iomz" type="button">Zkontrolovat místo znovu</button></div><div id="ionz" style="margin-top:8px"></div></section>
 <section class="k"><h2>Nahrát image ze ZIPu</h2><div id="ipi" class="s">Načítám…</div>
@@ -229,6 +236,8 @@ button.d{background:#fff;color:#1557b0;border:1px solid #b7cbe6}button.d:hover:n
 <label class="v" id="irpl" hidden><input type="checkbox" id="irp"><span>Přesto nahrát – vím, že image je pro tento přijímač</span></label>
 <div id="isl" hidden><label class="p" for="iss">Slot (multiboot)</label><select id="iss"></select>
 <label class="v"><input type="checkbox" id="irs" checked><span>Po nahrání restartovat do tohoto slotu</span></label></div>
+<label class="v"><input type="checkbox" id="izob"><span>Po prvním startu obnovit nastavení ze zálohy (jen stejná distribuce, např. openATV → openATV)</span></label>
+<label class="v pod" id="izobpl"><input type="checkbox" id="izobp" checked><span>i pluginy</span></label>
 <label class="v" style="margin-top:8px"><input type="checkbox" id="inn"><span>Jen zkouška nanečisto (ofgwrite -n) – nic se nezapíše</span></label>
 <div class="var" id="iwarn">Nahrání přepíše celý systém ve zvoleném slotu (u přijímače bez multibootu běžící systém) včetně nastavení, pluginů a hesla. Kanály, nastavení a picony na disku si předem zazálohuj. Během zápisu přijímač nevypínej.</div>
 <div class="rad"><button id="ifl" type="button">Nahrát image do přijímače</button></div>
