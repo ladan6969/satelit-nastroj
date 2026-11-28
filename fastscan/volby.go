@@ -2,13 +2,15 @@
 // Nabízí se jen CANAL+ Česko a Slovensko (Skylink Czech/Slovak Republic, 23,5°E).
 // Volby se zapíšou do config.misc.fastscan.last_configuration přes OpenWebif /api/saveconfig – Enigma2 je má hned v paměti
 // i v settings (bez restartu GUI); automatický sken ve standby z nich vychází.
-package main
+package fastscan
 
 import (
 	"errors"
 	"fmt"
 	"net/url"
 	"regexp"
+	"satelit-nastroj/box"
+	"satelit-nastroj/prubeh"
 	"strconv"
 	"strings"
 	"time"
@@ -28,7 +30,7 @@ var fsVestavene = []FsPosk{{"Skylink Czech Republic", false, 235}, {"Skylink Slo
 
 var fsTunerPoz = map[string][]int{} // tuner → družice (z posledního připojení)
 
-// skript pro přijímač: tunery s družicemi, současné volby
+// Skript pro přijímač: tunery s družicemi, současné volby
 const fsInfoSkript = `S=/etc/enigma2/settings
 grep -h '^config.misc.fastscan.last_configuration=' $S 2>/dev/null | head -1 | sed 's/^config.misc.fastscan.last_configuration=/fsk=/'
 for n in $(grep -o '^config\.Nims\.[0-9]*\.dvbs\.' $S | cut -d. -f3 | sort -un); do
@@ -39,9 +41,9 @@ done`
 
 var reFsKonf = regexp.MustCompile(`^\(\s*'(\d+)',\s*'([^']+)',\s*(True|False),\s*(True|False),\s*(True|False),\s*(True|False)\s*\)$`)
 
-// fsInfo doplní do informací o přijímači volby Fast Scanu
-func fsInfo(m map[string]any) {
-	o, _ := prikaz(fsInfoSkript)
+// Info doplní do informací o přijímači volby Fast Scanu
+func Info(m map[string]any) {
+	o, _ := box.Prikaz(fsInfoSkript)
 	tunery := []map[string]any{}
 	fsTunerPoz = map[string][]int{}
 	konf := map[string]any{}
@@ -91,7 +93,7 @@ func fsInfo(m map[string]any) {
 	m["fs_posk"], m["fs_tunery"], m["fs_konf"] = posk, tunery, konf
 }
 
-type FsVolby struct {
+type Volby struct {
 	Zeme                      []string // zaškrtnuté země, skenují se postupně
 	Tuner, Posk               string
 	HD, Cisla, NazvyFS, Radio bool
@@ -104,8 +106,8 @@ func pyBool(b bool) string {
 	return "False"
 }
 
-// fsNastav zapíše volby do běžící Enigmy (OpenWebif), stejně jako tlačítko „Spustit“ ve Fast Scanu přijímače
-func fsNastav(v FsVolby, p *Prubeh) error {
+// Nastav zapíše volby do běžící Enigmy (OpenWebif), stejně jako tlačítko „Spustit“ ve Fast Scanu přijímače
+func Nastav(v Volby, p *prubeh.Prubeh) error {
 	poz := 0
 	for _, x := range fsVestavene {
 		if x.Nazev == v.Posk {
@@ -139,20 +141,20 @@ func fsNastav(v FsVolby, p *Prubeh) error {
 	ok := false
 	for i := 0; i < 5 && !ok; i++ { // přijímač po skenu nebo probuzení chvíli neodpovídá
 		if i > 0 {
-			spani(4 * time.Second)
+			Spani(4 * time.Second)
 		}
-		o, _ := prikaz(`wget -q -T 10 -O - --post-data='` + data + `' "http://127.0.0.1/api/saveconfig"`)
+		o, _ := box.Prikaz(`wget -q -T 10 -O - --post-data='` + data + `' "http://127.0.0.1/api/saveconfig"`)
 		ok = regexp.MustCompile(`"result":\s*true`).MatchString(o)
 	}
 	if !ok {
 		return errors.New("volby Fast Scanu se nepodařilo nastavit (přijímač nemá webové rozhraní OpenWebif), nastav je v přijímači v menu Fast Scan")
 	}
-	p.zapis("Fast Scan: " + fsJmeno(v.Posk) + ", tuner " + string(rune('A'+atoi(v.Tuner))) + ".")
+	p.Zapis("Fast Scan: " + Jmeno(v.Posk) + ", tuner " + string(rune('A'+atoi(v.Tuner))) + ".")
 	fsSoubor = "userbouquet." + strings.ReplaceAll(v.Posk, " ", "") + ".tv"
 	return nil
 }
 
-func fsJmeno(p string) string {
+func Jmeno(p string) string {
 	switch p {
 	case "Skylink Czech Republic":
 		return "CANAL+ Česko"
@@ -166,3 +168,6 @@ func atoi(s string) int { n, _ := strconv.Atoi(s); return n }
 
 // soubor, jehož změnu čeká fastScan (výchozí: oba Skylinky jako dřív)
 var fsSoubor string
+
+// ZacniBeh: nový běh úprav – čeká se zase na oba přehledy Skylink, dokud Nastav nevybere poskytovatele.
+func ZacniBeh() { fsSoubor = "" }

@@ -1,0 +1,185 @@
+// Package fastscan: Fast Scan v přijímači – volby jako v menu přijímače, instalace pluginu, spuštění skenu přes pohotovost
+// a oprava názvů přehledů Skylink → CANAL+ (Skript + cron).
+package fastscan
+
+import (
+	"errors"
+	"fmt"
+	"regexp"
+	"satelit-nastroj/box"
+	"satelit-nastroj/kanaly"
+	"satelit-nastroj/prubeh"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Skript: oprava názvů po každém Fast Scanu (spouští cron každých 5 minut)
+const Skript = "/usr/script/canalplus-nazvy.sh"
+
+// ── přejmenování ─────────────────────────────────────────────────────────
+var reNazev = regexp.MustCompile(`^[\p{L}\p{N} +._-]{1,40}$`)
+
+func skriptNazvy(cz, sk string) string {
+	return `#!/bin/sh
+# Po každém Fast Scanu vrátí přehledům názvy CANAL+ (spouští cron). Odebrání: program Canal+ a picony, Vrátit zpět.
+E=` + box.Etc() + `
+Z=0
+n() {
+  f="$E/$1"; [ -f "$f" ] || return 0
+  if ! head -n1 "$f" | grep -q "^#NAME $2\$"; then sed -i "1s|^#NAME .*|#NAME $2|" "$f"; Z=1; fi
+  if [ -f "$E/bouquets.tv" ] && ! grep "$1" "$E/bouquets.tv" | grep -q "ORDER BY bouquet:$2\$"; then
+    sed -i "/$1/s|ORDER BY bouquet.*|ORDER BY bouquet:$2|" "$E/bouquets.tv"; Z=1
+  fi
+}
+n userbouquet.SkylinkCzechRepublic.tv "` + cz + `"
+n userbouquet.SkylinkSlovakRepublic.tv "` + sk + `"
+[ $Z = 1 ] && wget -q -O /dev/null "http://127.0.0.1/web/servicelistreload?mode=2"
+exit 0
+`
+}
+
+const cronHledej = `C=; for d in /etc/cron/crontabs /var/spool/cron/crontabs; do [ -d "$d" ] && C="$d/root" && break; done`
+
+func Prejmenuj(cz, sk string, p *prubeh.Prubeh) error {
+	p.Krok("Přejmenovávám přehledy…", 5)
+	if !reNazev.MatchString(cz) || !reNazev.MatchString(sk) {
+		return errors.New("název přehledu může obsahovat jen písmena, číslice, mezery a znaky + . _ -")
+	}
+	if err := box.ZapisSoubor(Skript, skriptNazvy(cz, sk)); err != nil {
+		return fmt.Errorf("Skript se nepodařilo nahrát: %v", err)
+	}
+	if o, err := box.Prikaz(Skript); err != nil {
+		return fmt.Errorf("přejmenování selhalo: %s", strings.TrimSpace(o))
+	}
+	p.Zapis("Přehledy jsou přejmenované na " + cz + " a " + sk + ".")
+	if box.Zkouska() {
+		return nil
+	}
+	o, _ := box.Prikaz(cronHledej + `
+[ -n "$C" ] && pidof crond >/dev/null || { echo BEZCRON; exit 0; }
+touch "$C"; grep -v canalplus-nazvy "$C" > "$C.new"; echo '*/5 * * * * /bin/sh ` + Skript + `' >> "$C.new"; chmod 600 "$C.new"; mv "$C.new" "$C"; echo OK`)
+	if strings.Contains(o, "BEZCRON") {
+		p.Zapis("Pozor: přijímač nemá spuštěný cron, po příštím Fast Scanu se názvy vrátí na Skylink. Program pak spusť znovu.")
+	} else {
+		p.Zapis("Po každém Fast Scanu přijímač názvy do 5 minut opraví sám.")
+	}
+	return nil
+}
+
+func VratNazvy() (string, error) {
+	e := box.Etc()
+	vrat := func(soubor, nazev string) string {
+		return `f="` + e + `/` + soubor + `"; if [ -f "$f" ]; then sed -i "1s|^#NAME .*|#NAME ` + nazev + `|" "$f"; sed -i "/` + soubor + `/s|ORDER BY bouquet.*|ORDER BY bouquet:` + nazev + `|" "` + e + `/bouquets.tv"; fi
+`
+	}
+	o, err := box.Prikaz(cronHledej + `
+if [ -n "$C" ] && [ -f "$C" ]; then grep -v canalplus-nazvy "$C" > "$C.new"; chmod 600 "$C.new"; mv "$C.new" "$C"; fi
+rm -f ` + Skript + "\n" + vrat("userbouquet.SkylinkCzechRepublic.tv", "Skylink Czech Republic") + vrat("userbouquet.SkylinkSlovakRepublic.tv", "Skylink Slovak Republic") + `wget -q -O /dev/null "http://127.0.0.1/web/servicelistreload?mode=2"; echo HOTOVO`)
+	if err != nil || !strings.Contains(o, "HOTOVO") {
+		return "", errors.New("vrácení se nepovedlo: " + strings.TrimSpace(o))
+	}
+	return "Názvy jsou zpět na Skylink a automatická oprava je vypnutá.", nil
+}
+
+// ── Fast Scan ────────────────────────────────────────────────────────────
+var Spani = time.Sleep
+
+const fsCas = `stat -c %Y /etc/enigma2/userbouquet.SkylinkCzechRepublic.tv /etc/enigma2/userbouquet.SkylinkSlovakRepublic.tv 2>/dev/null; true`
+
+func casPrehledu() int64 {
+	c := fsCas
+	if fsSoubor != "" && kanaly.ReSoubor.MatchString(fsSoubor) {
+		c = "stat -c %Y '/etc/enigma2/" + fsSoubor + "' 2>/dev/null; true"
+	}
+	o, _ := box.Prikaz(c)
+	var m int64
+	for _, x := range strings.Fields(o) {
+		if n, e := strconv.ParseInt(x, 10, 64); e == nil && n > m {
+			m = n
+		}
+	}
+	return m
+}
+
+// Spust: openATV spouští Fast Scan sám 90 s po přechodu do pohotovosti. Přijímač se uspí, počká se na nový přehled a probudí se, pokud byl zapnutý.
+func Spust(p *prubeh.Prubeh) {
+	if strings.Contains(box.API("/web/timerlist"), "<e2state>2") {
+		p.Zapis("Přijímač právě nahrává, Fast Scan jsem přeskočil.")
+		return
+	}
+	p.Krok("Spouštím Fast Scan, přijímač se na pár minut uspí…", 2)
+	zapnuty := !regexp.MustCompile(`"instandby":\s*true`).MatchString(box.API("/api/powerstate"))
+	pred := casPrehledu()
+	if !zapnuty {
+		box.API("/api/powerstate?newstate=4")
+		Spani(15 * time.Second)
+	}
+	box.API("/api/powerstate?newstate=5")
+	hotovo, probuzen := false, false
+	reSpi := regexp.MustCompile(`"instandby":\s*true`)
+	for t := 0; t < 600; t += 15 {
+		Spani(15 * time.Second)
+		// FS_PROBUZENI_V1: plugin sken spouští 90 s po usnutí a probuzením ho zruší – pak nemá smysl čekat
+		if casPrehledu() <= pred && !reSpi.MatchString(box.API("/api/powerstate")) {
+			probuzen = true
+			break
+		}
+		p.Krok(fmt.Sprintf("Probíhá Fast Scan… %d s (obvykle 2 až 4 minuty)", t+15), 2+t/100)
+		if casPrehledu() > pred {
+			hotovo = true
+			break
+		}
+	}
+	if hotovo {
+		Spani(20 * time.Second) // dopsání seznamu kanálů
+		p.Zapis("Fast Scan proběhl, seznam kanálů je čerstvý.")
+	} else if probuzen {
+		p.Zapis("Pozor: přijímač se během čekání na Fast Scan probudil (dálkový ovladač nebo časovač), sken se nespustil. Pokračuji se současným seznamem kanálů.")
+		return
+	} else {
+		p.Zapis("Pozor: Fast Scan do 10 minut neproběhl, pokračuji se současným seznamem kanálů.")
+	}
+	if zapnuty {
+		box.API("/api/powerstate?newstate=4")
+	}
+}
+
+// Instaluj doinstaluje plugin a nastaví poskytovatele a tuner s 23,5°E. Nastavení se zapisuje při zastaveném GUI, jinak by ho Enigma2 při ukončení přepsala.
+// Starší openATV čte last_configuration, novější config.plugins.FastScan.*; zapisuje se obojí.
+func Instaluj(provider string, p *prubeh.Prubeh) error {
+	cislo, jmeno := "30", "Skylink Czech Republic"
+	if provider == "sk" {
+		cislo, jmeno = "31", "Skylink Slovak Republic"
+	}
+	if strings.Contains(box.API("/web/timerlist"), "<e2state>2") {
+		return errors.New("přijímač právě nahrává, Fast Scan doinstaluj až po skončení nahrávání")
+	}
+	o, _ := box.Prikaz(`grep -E '^config\.Nims\.[0-9]+\..*(=235$|\.235\.)' /etc/enigma2/settings | head -1 | cut -d. -f3`)
+	tuner := strings.TrimSpace(o)
+	if !regexp.MustCompile(`^[0-9]+$`).MatchString(tuner) {
+		return errors.New("v přijímači není nastavená družice 23,5°E, Fast Scan pro CANAL+ by nefungoval")
+	}
+	p.Krok("Instaluji Fast Scan…", 1)
+	o, _ = box.Prikaz("opkg update >/dev/null 2>&1; opkg install enigma2-plugin-systemplugins-fastscan 2>&1; opkg list-installed | grep -ci fastscan")
+	if !strings.HasSuffix(strings.TrimSpace(o), "1") {
+		return errors.New("Fast Scan se nepodařilo nainstalovat: " + box.Zkrat(o))
+	}
+	p.Zapis("Fast Scan je nainstalovaný.")
+	p.Krok("Restartuji GUI přijímače…", 2)
+	box.Prikaz(`init 4; sleep 8; S=/etc/enigma2/settings
+sed -i '/^config.misc.fastscan.last_configuration=/d;/^config.plugins.FastScan.provider=/d;/^config.plugins.FastScan.tuner=/d' $S
+echo "config.misc.fastscan.last_configuration=('` + tuner + `', '` + jmeno + `', True, True, False, False)" >> $S
+echo "config.plugins.FastScan.provider=` + cislo + `" >> $S
+echo "config.plugins.FastScan.tuner=` + tuner + `" >> $S
+init 3`)
+	for t := 0; t < 240; t += 10 {
+		Spani(10 * time.Second)
+		if strings.Contains(box.API("/web/about"), "e2about") {
+			Spani(15 * time.Second)
+			p.Zapis(fmt.Sprintf("Fast Scan je nastavený na %s, tuner %s.", jmeno, tuner))
+			return nil
+		}
+	}
+	return errors.New("GUI přijímače po restartu nenaběhlo do 4 minut, zkontroluj přijímač")
+}

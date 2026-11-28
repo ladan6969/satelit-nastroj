@@ -1,0 +1,243 @@
+// Package box: spojení s přijímačem Enigma2 – SSH (root), příkazy, zápis souborů, SFTP, OpenWebif API a hledání v síti.
+// Všechny moduly programu mluví s přijímačem jen přes tento balíček (Fáze 0 E2 Studia, 28. 11. 2026).
+package box
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"path"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/pkg/sftp"
+	"golang.org/x/crypto/ssh"
+)
+
+// UA: User-Agent všech stahování programu (nastaví main podle verze).
+var UA = "e2studio"
+
+var (
+	mu    sync.Mutex
+	sat   *ssh.Client
+	ip    string
+	heslo string // pro samostatná spojení (terminál)
+	ftp   *sftp.Client
+)
+
+var ErrNepripojeno = errors.New("přijímač není připojený")
+
+// Etc: složka nastavení Enigma2; SAT_ETC jen pro zkoušky.
+func Etc() string {
+	if e := os.Getenv("SAT_ETC"); e != "" {
+		return e
+	}
+	return "/etc/enigma2"
+}
+
+// Zkouska: běh proti zkušební složce (SAT_ETC) – nesahat na cron, softcam apod.
+func Zkouska() bool { return os.Getenv("SAT_ETC") != "" }
+
+func klient() *ssh.Client {
+	mu.Lock()
+	defer mu.Unlock()
+	return sat
+}
+
+// Prikaz spustí příkaz shellu na přijímači a vrátí stdout+stderr. Proměnná kvůli testům.
+var Prikaz = func(c string) (string, error) {
+	s, err := Relace()
+	if err != nil {
+		return "", err
+	}
+	defer s.Close()
+	o, err := s.CombinedOutput(c)
+	return string(o), err
+}
+
+// Relace: nová SSH relace na hlavním spojení (pro příkazy se vstupem nebo proudem dat).
+func Relace() (*ssh.Session, error) {
+	k := klient()
+	if k == nil {
+		return nil, ErrNepripojeno
+	}
+	s, err := k.NewSession()
+	if err != nil {
+		return nil, errors.New("spojení s přijímačem se přerušilo, připoj se znovu")
+	}
+	return s, nil
+}
+
+// PrikazVstup spustí příkaz se vstupem na stdin.
+func PrikazVstup(c string, vstup io.Reader) (string, error) {
+	s, err := Relace()
+	if err != nil {
+		return "", err
+	}
+	defer s.Close()
+	s.Stdin = vstup
+	o, err := s.CombinedOutput(c)
+	return string(o), err
+}
+
+// Pripoj otevře hlavní spojení (staré zavře).
+func Pripoj(adresa, h string) error {
+	k, err := Vytoc(adresa, h)
+	if err != nil {
+		return err
+	}
+	mu.Lock()
+	if ftp != nil {
+		ftp.Close()
+		ftp = nil
+	}
+	if sat != nil {
+		sat.Close()
+	}
+	sat, ip, heslo = k, adresa, h
+	mu.Unlock()
+	return nil
+}
+
+// Udaje pro samostatné spojení (terminál má vlastní – dropbear zavírá kanály při souběhu).
+func Udaje() (string, string, bool) {
+	mu.Lock()
+	defer mu.Unlock()
+	return ip, heslo, sat != nil
+}
+
+// Vytoc: nové SSH spojení jako root (heslo, klávesnice, SAT_KLIC jen pro zkoušky; i staré algoritmy starých image).
+func Vytoc(adresa, h string) (*ssh.Client, error) {
+	var auth []ssh.AuthMethod
+	if f := os.Getenv("SAT_KLIC"); f != "" { // jen pro zkoušky
+		b, err := os.ReadFile(f)
+		if err != nil {
+			return nil, err
+		}
+		sg, err := ssh.ParsePrivateKey(b)
+		if err != nil {
+			return nil, err
+		}
+		auth = append(auth, ssh.PublicKeys(sg))
+	}
+	auth = append(auth, ssh.Password(h), ssh.KeyboardInteractive(func(_, _ string, q []string, _ []bool) ([]string, error) {
+		a := make([]string, len(q))
+		for i := range a {
+			a[i] = h
+		}
+		return a, nil
+	}))
+	cfg := &ssh.ClientConfig{User: "root", Auth: auth, Timeout: 12 * time.Second, HostKeyCallback: ssh.InsecureIgnoreHostKey()} // přijímač v domácí síti, klíč se mění s každou instalací image
+	cfg.KeyExchanges = []string{"curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group14-sha256", "diffie-hellman-group14-sha1", "diffie-hellman-group1-sha1"}
+	cfg.HostKeyAlgorithms = []string{ssh.KeyAlgoED25519, ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256, ssh.KeyAlgoECDSA256, ssh.KeyAlgoECDSA384, ssh.KeyAlgoECDSA521, ssh.KeyAlgoRSA, ssh.KeyAlgoDSA}
+	k, err := ssh.Dial("tcp", net.JoinHostPort(adresa, "22"), cfg)
+	if err != nil {
+		if strings.Contains(err.Error(), "unable to authenticate") {
+			return nil, errors.New("Přijímač odmítl heslo. Zadej heslo uživatele root, u mnoha přijímačů je prázdné.")
+		}
+		return nil, errors.New("K přijímači se nejde připojit. Zkontroluj IP adresu a že je zapnutý a ve stejné síti.")
+	}
+	return k, nil
+}
+
+// SFTP nad hlavním spojením (otevře se při prvním použití). Některé image (dropbear bez sftp-server) ho nemají.
+func SFTP() (*sftp.Client, error) {
+	mu.Lock()
+	defer mu.Unlock()
+	if sat == nil {
+		return nil, ErrNepripojeno
+	}
+	if ftp != nil {
+		return ftp, nil
+	}
+	c, err := sftp.NewClient(sat)
+	if err != nil {
+		return nil, errors.New("přijímač nemá SFTP (chybí sftp-server, např. balík openssh-sftp-server)")
+	}
+	ftp = c
+	return c, nil
+}
+
+// ZapisSoubor uloží spustitelný soubor (skript) – přes cat, funguje i bez SFTP.
+func ZapisSoubor(cesta, obsah string) error {
+	_, err := PrikazVstup("mkdir -p "+path.Dir(cesta)+" && cat > "+cesta+" && chmod 755 "+cesta, strings.NewReader(obsah))
+	return err
+}
+
+// API: dotaz na OpenWebif přímo z přijímače (127.0.0.1, bez hesla webu).
+func API(c string) string {
+	o, _ := Prikaz(`wget -q -O - "http://127.0.0.1` + c + `"`)
+	return o
+}
+
+var reDir = regexp.MustCompile(`^/[A-Za-z0-9_./-]+$`)
+
+// PlatnaSlozka: absolutní cesta bez mezer, uvozovek a „..“ (vkládá se do příkazů shellu).
+func PlatnaSlozka(d string) bool { return reDir.MatchString(d) && !strings.Contains(d, "..") }
+
+// Zkrat: konec dlouhého výstupu do chybové hlášky.
+func Zkrat(s string) string {
+	s = strings.TrimSpace(s)
+	if len(s) > 300 {
+		s = s[len(s)-300:]
+	}
+	return s
+}
+
+// ── hledání přijímače v síti ─────────────────────────────────────────────
+func mojeIP() string {
+	c, err := net.Dial("udp", "8.8.8.8:53") // nic neposílá, jen zjistí místní adresu
+	if err != nil {
+		return ""
+	}
+	defer c.Close()
+	return c.LocalAddr().(*net.UDPAddr).IP.String()
+}
+
+// Najdi: přijímače v místní síti /24 (otevřený port 22 a webové rozhraní OpenWebif/Enigma).
+func Najdi() []string {
+	ip := net.ParseIP(mojeIP()).To4()
+	if ip == nil {
+		return []string{}
+	}
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	nalez := []string{}
+	lim := make(chan struct{}, 64)
+	h := &http.Client{Timeout: 1500 * time.Millisecond, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	for i := 1; i < 255; i++ {
+		a := fmt.Sprintf("%d.%d.%d.%d", ip[0], ip[1], ip[2], i)
+		wg.Add(1)
+		lim <- struct{}{}
+		go func() {
+			defer wg.Done()
+			defer func() { <-lim }()
+			c, err := net.DialTimeout("tcp", a+":22", 500*time.Millisecond)
+			if err != nil {
+				return
+			}
+			c.Close()
+			r, err := h.Get("http://" + a + "/")
+			if err != nil {
+				return
+			}
+			defer r.Body.Close()
+			b, _ := io.ReadAll(io.LimitReader(r.Body, 20000))
+			if strings.Contains(r.Header.Get("WWW-Authenticate"), "OpenWebif") || bytes.Contains(b, []byte("OpenWebif")) || bytes.Contains(b, []byte("Enigma")) {
+				mu.Lock()
+				nalez = append(nalez, a)
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+	sort.Strings(nalez)
+	return nalez
+}

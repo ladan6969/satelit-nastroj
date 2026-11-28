@@ -1,4 +1,4 @@
-package main
+package picony
 
 // Bílé pozadí (10. 11. 2026, uživatel: „chybí bílé pozadí – tzn. že rámeček loga je bílý“). Vydání picons/picons ho
 // nemá (jen průhledné a s odleskem), proto ho program skládá sám: tmavá loga na průhledném pozadí se při nahrání

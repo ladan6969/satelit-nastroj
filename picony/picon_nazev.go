@@ -1,4 +1,4 @@
-package main
+package picony
 
 // Picony s názvem kanálu (10. 11. 2026, uživatel: „vytvořit a zapamatovat do doby než vyjde na zdrojích co máme, pak ho přepsat“).
 // Kanál z přehledů, který po nahrání nemá žádný picon, dostane picon s názvem ve zvoleném stylu a velikosti.
@@ -20,7 +20,8 @@ import (
 	"image/draw"
 	"image/png"
 	"path"
-	"regexp"
+	"satelit-nastroj/box"
+	"satelit-nastroj/kanaly"
 	"sort"
 	"strconv"
 	"strings"
@@ -36,78 +37,9 @@ var pismoTTF []byte
 
 const seznamNazvu = ".canalplus-nazvy"
 
-type kanal struct{ klic, nazev, typ string } // typ = typ služby desítkově (jako v lamedb)
-
-var reBqSluzba = regexp.MustCompile(`^#SERVICE 1:0:([0-9A-Fa-f]+):([0-9A-Fa-f]+):([0-9A-Fa-f]+):([0-9A-Fa-f]+):([0-9A-Fa-f]+):`)
-
-// kanalyPrehledu: klíče SID_TSID_ONID_NS (velká písmena) z přehledů a název z #DESCRIPTION, pokud ho přehled má
-func kanalyPrehledu(text string) []kanal {
-	var out []kanal
-	radky := strings.Split(text, "\n")
-	for i, r := range radky {
-		m := reBqSluzba.FindStringSubmatch(strings.TrimSpace(r))
-		if m == nil || m[2] == "0" {
-			continue
-		}
-		k := kanal{klic: strings.ToUpper(m[2] + "_" + m[3] + "_" + m[4] + "_" + m[5])}
-		if t, e := strconv.ParseUint(m[1], 16, 32); e == nil {
-			k.typ = strconv.FormatUint(t, 10)
-		}
-		if i+1 < len(radky) && strings.HasPrefix(radky[i+1], "#DESCRIPTION ") {
-			k.nazev = strings.TrimSpace(strings.TrimPrefix(radky[i+1], "#DESCRIPTION "))
-		}
-		out = append(out, k)
-	}
-	return out
-}
-
-func hexKlic(s string) string {
-	n, err := strconv.ParseUint(strings.TrimSpace(s), 16, 64)
-	if err != nil {
-		return ""
-	}
-	return strings.ToUpper(strconv.FormatUint(n, 16))
-}
-
-// nazvyLamedb: klíč → název kanálu z lamedb (verze 4: řádek služby, název, poskytovatel). Navíc klíč|typ → název:
-// stejný identifikátor bývá v lamedb vícekrát s různým typem (CANAL+ Drama typ 25 i starý Comedy Central typ 22).
-func nazvyLamedb(text string) map[string]string {
-	out := map[string]string{}
-	r := strings.Split(text, "\n")
-	i := 0
-	for i < len(r) && strings.TrimSpace(r[i]) != "services" {
-		i++
-	}
-	for i++; i+1 < len(r); i++ {
-		f := strings.Split(strings.TrimSpace(r[i]), ":")
-		if len(f) < 4 {
-			if strings.TrimSpace(r[i]) == "end" {
-				break
-			}
-			continue
-		}
-		sid, ns, tsid, onid := hexKlic(f[0]), hexKlic(f[1]), hexKlic(f[2]), hexKlic(f[3])
-		if sid == "" || ns == "" || tsid == "" || onid == "" {
-			continue
-		}
-		out[sid+"_"+tsid+"_"+onid+"_"+ns] = strings.TrimSpace(r[i+1])
-		if len(f) >= 5 {
-			if t, e := strconv.ParseUint(strings.TrimSpace(f[4]), 10, 32); e == nil {
-				out[sid+"_"+tsid+"_"+onid+"_"+ns+"|"+strconv.FormatUint(t, 10)] = strings.TrimSpace(r[i+1])
-			}
-		}
-		i += 2
-	}
-	return out
-}
-
-var bezDiakritiky = strings.NewReplacer("á", "a", "č", "c", "ď", "d", "é", "e", "ě", "e", "í", "i", "ň", "n", "ó", "o", "ř", "r", "š", "s",
-	"ť", "t", "ú", "u", "ů", "u", "ý", "y", "ž", "z", "ä", "a", "ö", "o", "ü", "u", "ľ", "l", "ĺ", "l", "ŕ", "r", "ô", "o", "ß", "ss",
-	"ą", "a", "ć", "c", "ę", "e", "ł", "l", "ń", "n", "ś", "s", "ź", "z", "ż", "z")
-
 // snp: název souboru piconu podle názvu kanálu (pravidla projektu picons/picons)
 func snp(nazev string) string {
-	s := bezDiakritiky.Replace(strings.ToLower(nazev))
+	s := kanaly.BezDiakritiky.Replace(strings.ToLower(nazev))
 	s = strings.NewReplacer("&", "and", "+", "plus", "*", "star").Replace(s)
 	var b strings.Builder
 	for _, c := range s {
@@ -229,7 +161,7 @@ func ciziLogo(logo string) bool {
 
 // planNazvu rozhodne, kterým kanálům vytvořit picon s názvem. soubory = výpis složky piconů, drive = seznam z minula,
 // klice = co právě zapsal balík nebo vestavěné logo, logoBaliku = klíč → soubor loga v balíku. Vrací kanály k vytvoření a nový seznam.
-func planNazvu(kanaly []kanal, nazvy map[string]string, soubory string, drive map[string]bool, klice map[string]bool, logoBaliku map[string]string) ([]kanal, []string) {
+func planNazvu(seznam []kanaly.Kanal, nazvy map[string]string, soubory string, drive map[string]bool, klice map[string]bool, logoBaliku map[string]string) ([]kanaly.Kanal, []string) {
 	ma, maSnp := map[string]bool{}, map[string]bool{}
 	for _, jm := range strings.Split(soubory, "\n") {
 		jm = strings.TrimSpace(jm)
@@ -239,31 +171,31 @@ func planNazvu(kanaly []kanal, nazvy map[string]string, soubory string, drive ma
 			maSnp[strings.TrimSuffix(jm, ".png")] = true
 		}
 	}
-	var vyrobit []kanal
+	var vyrobit []kanaly.Kanal
 	novy, videno := []string{}, map[string]bool{}
-	for _, k := range kanaly {
-		if videno[k.klic] {
+	for _, k := range seznam {
+		if videno[k.Klic] {
 			continue
 		}
-		videno[k.klic] = true
-		if k.nazev == "" && k.typ != "" {
-			k.nazev = nazvy[k.klic+"|"+k.typ]
+		videno[k.Klic] = true
+		if k.Nazev == "" && k.Typ != "" {
+			k.Nazev = nazvy[k.Klic+"|"+k.Typ]
 		}
-		if k.nazev == "" {
-			k.nazev = nazvy[k.klic]
+		if k.Nazev == "" {
+			k.Nazev = nazvy[k.Klic]
 		}
-		canal := jeCanal(k.nazev)
-		if klice[k.klic] && !(canal && ciziLogo(logoBaliku[k.klic])) { // picon vyšel v balíku – přepsal ten s názvem
+		canal := jeCanal(k.Nazev)
+		if klice[k.Klic] && !(canal && ciziLogo(logoBaliku[k.Klic])) { // picon vyšel v balíku – přepsal ten s názvem
 			continue
 		}
-		if strings.TrimSpace(k.nazev) == "" {
+		if strings.TrimSpace(k.Nazev) == "" {
 			continue
 		}
-		if !canal && !drive[k.klic] && (ma[k.klic] || maSnp[snp(k.nazev)]) { // skutečný picon už má
+		if !canal && !drive[k.Klic] && (ma[k.Klic] || maSnp[snp(k.Nazev)]) { // skutečný picon už má
 			continue
 		}
 		vyrobit = append(vyrobit, k)
-		novy = append(novy, k.klic)
+		novy = append(novy, k.Klic)
 	}
 	sort.Strings(novy)
 	return vyrobit, novy
@@ -272,22 +204,22 @@ func planNazvu(kanaly []kanal, nazvy map[string]string, soubory string, drive ma
 // doplnNazvy vytvoří picony s názvem pro kanály bez piconu (a kanály CANAL+ se starým cizím piconem) a uloží seznam.
 // Vrací počet vytvořených a jejich klíče (k odklizení starých piconů jiného typu, které by je zakryly).
 func doplnNazvy(v Volby, klice map[string]bool, logoBaliku map[string]string) (int, []string, error) {
-	bq, _ := prikaz("cat " + etc() + "/*.tv " + etc() + "/*.radio 2>/dev/null")
-	kanaly := kanalyPrehledu(bq)
-	if len(kanaly) == 0 {
+	bq, _ := box.Prikaz("cat " + box.Etc() + "/*.tv " + box.Etc() + "/*.radio 2>/dev/null")
+	seznam := kanaly.Prehledu(bq)
+	if len(seznam) == 0 {
 		return 0, nil, nil
 	}
-	ld, _ := prikaz("cat " + etc() + "/lamedb 2>/dev/null")
-	soubory, err := prikaz("ls -1 " + v.Dir)
+	ld, _ := box.Prikaz("cat " + box.Etc() + "/lamedb 2>/dev/null")
+	soubory, err := box.Prikaz("ls -1 " + v.Dir)
 	if err != nil {
 		return 0, nil, errors.New("složku piconů nejde přečíst")
 	}
-	sez, _ := prikaz("cat " + v.Dir + "/" + seznamNazvu + " 2>/dev/null")
+	sez, _ := box.Prikaz("cat " + v.Dir + "/" + seznamNazvu + " 2>/dev/null")
 	drive := map[string]bool{}
 	for _, x := range strings.Fields(sez) {
 		drive[x] = true
 	}
-	vyrobit, novy := planNazvu(kanaly, nazvyLamedb(ld), soubory, drive, klice, logoBaliku)
+	vyrobit, novy := planNazvu(seznam, kanaly.NazvyLamedb(ld), soubory, drive, klice, logoBaliku)
 	if len(vyrobit) == 0 && len(drive) == 0 {
 		return 0, nil, nil
 	}
@@ -302,24 +234,21 @@ func doplnNazvy(v Volby, klice map[string]bool, logoBaliku map[string]string) (i
 	}
 	n, zapsane := 0, []string{}
 	for _, k := range vyrobit {
-		data, e := vykresliNazev(k.nazev, v.Rozliseni, v.Styl)
+		data, e := vykresliNazev(k.Nazev, v.Rozliseni, v.Styl)
 		if e != nil {
 			continue
 		}
-		if e := pridej("1_0_1_"+k.klic+"_0_0_0.png", data); e != nil {
+		if e := pridej("1_0_1_"+k.Klic+"_0_0_0.png", data); e != nil {
 			return 0, nil, e
 		}
 		n++
-		zapsane = append(zapsane, k.klic)
+		zapsane = append(zapsane, k.Klic)
 	}
 	if e := pridej(seznamNazvu, []byte(strings.Join(novy, "\n")+"\n")); e != nil {
 		return 0, nil, e
 	}
 	w.Close()
-	satMu.Lock()
-	k := sat
-	satMu.Unlock()
-	s, err := k.NewSession()
+	s, err := box.Relace()
 	if err != nil {
 		return 0, nil, errors.New("spojení s přijímačem se přerušilo")
 	}

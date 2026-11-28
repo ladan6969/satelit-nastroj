@@ -1,7 +1,7 @@
 // Úprava kanálů v přehledech Enigma2 (17. 11. 2026): přehledy (bouquets.tv/.radio → userbouquet.*), v nich kanály –
 // pořadí, přejmenování (#DESCRIPTION), odebrání, přidání kanálu z lamedb, oddělovače; nový/smazaný přehled, pořadí přehledů.
 // Před prvním uložením v každém připojení se zazálohují všechny přehledy (jen poslední záloha), Vrátit je obnoví.
-package main
+package editor
 
 import (
 	"encoding/json"
@@ -10,6 +10,9 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"satelit-nastroj/box"
+	"satelit-nastroj/kanaly"
+	"satelit-nastroj/web"
 	"sort"
 	"strconv"
 	"strings"
@@ -19,7 +22,6 @@ import (
 
 const zalohaEditace = ".zaloha-editace-kanalu.tar.gz"
 
-var reSoubor = regexp.MustCompile(`^[\p{L}\p{N}_.+\-]+\.(tv|radio)$`) // i TéléSAT z Fast Scanu
 var reOdkaz = regexp.MustCompile(`FROM BOUQUET "([^"]+)"`)
 
 type Polozka struct {
@@ -49,7 +51,7 @@ var edLamedb struct {
 }
 var edZalohovano bool // záloha už v tomto připojení proběhla
 
-func edReset() {
+func Reset() {
 	edMu.Lock()
 	edLamedb.nazvy, edLamedb.sluzby, edLamedb.fsPosk, edLamedb.fsNacteno, edZalohovano = nil, nil, "", false, false
 	edMu.Unlock()
@@ -62,8 +64,8 @@ func edNactiLamedb() {
 	if hotovo {
 		return
 	}
-	ld, _ := prikaz("cat " + etc() + "/lamedb 2>/dev/null")
-	n, s := nazvyLamedb(ld), sluzbyLamedb(ld)
+	ld, _ := box.Prikaz("cat " + box.Etc() + "/lamedb 2>/dev/null")
+	n, s := kanaly.NazvyLamedb(ld), sluzbyLamedb(ld)
 	edMu.Lock()
 	edLamedb.nazvy, edLamedb.sluzby = n, s
 	edMu.Unlock()
@@ -85,7 +87,7 @@ func sluzbyLamedb(text string) []sluzba {
 			}
 			continue
 		}
-		sid, ns, tsid, onid := hexKlic(f[0]), hexKlic(f[1]), hexKlic(f[2]), hexKlic(f[3])
+		sid, ns, tsid, onid := kanaly.HexKlic(f[0]), kanaly.HexKlic(f[1]), kanaly.HexKlic(f[2]), kanaly.HexKlic(f[3])
 		t, e := strconv.ParseUint(strings.TrimSpace(f[4]), 10, 32)
 		if sid == "" || ns == "" || tsid == "" || onid == "" || e != nil {
 			continue
@@ -124,7 +126,7 @@ func rozeberRef(ref string) (druh, klic, typ, text string) {
 		i := strings.LastIndex(ref, ":")
 		return "iptv", "", "", ref[i+1:]
 	}
-	k := hexKlic(f[3]) + "_" + hexKlic(f[4]) + "_" + hexKlic(f[5]) + "_" + hexKlic(f[6])
+	k := kanaly.HexKlic(f[3]) + "_" + kanaly.HexKlic(f[4]) + "_" + kanaly.HexKlic(f[5]) + "_" + kanaly.HexKlic(f[6])
 	if t, e := strconv.ParseUint(f[2], 16, 32); e == nil {
 		typ = strconv.FormatUint(t, 10)
 	}
@@ -171,10 +173,10 @@ func prehledPolozky(text string, nazvy map[string]string) (string, []Polozka) {
 }
 
 func cestaPrehledu(soubor string) (string, error) {
-	if !reSoubor.MatchString(soubor) || strings.Contains(soubor, "..") {
+	if !kanaly.ReSoubor.MatchString(soubor) || strings.Contains(soubor, "..") {
 		return "", errors.New("neplatný název souboru přehledu")
 	}
-	return etc() + "/" + soubor, nil
+	return box.Etc() + "/" + soubor, nil
 }
 
 var reFSPosk = regexp.MustCompile(`config\.misc\.fastscan\.last_configuration=\('[^']*',\s*'([^']+)'`)
@@ -190,7 +192,7 @@ func varovani(soubor string) string {
 	edMu.Unlock()
 	if !nacteno {
 		// poslední ruční sken (last_configuration) + automatický sken ve standby (autoproviders, čárkami oddělení poskytovatelé)
-		o, _ := prikaz("grep -h -e '^config.misc.fastscan.last_configuration=' -e '^config.misc.fastscan.autoproviders=' " + etc() + "/settings /etc/enigma2/settings 2>/dev/null")
+		o, _ := box.Prikaz("grep -h -e '^config.misc.fastscan.last_configuration=' -e '^config.misc.fastscan.autoproviders=' " + box.Etc() + "/settings /etc/enigma2/settings 2>/dev/null")
 		mn := map[string]bool{}
 		for _, r := range strings.Split(o, "\n") {
 			if m := reFSPosk.FindStringSubmatch(r); m != nil {
@@ -223,17 +225,17 @@ func edPrehledy(druh string) ([]PrehledInfo, error) {
 	if druh != "tv" && druh != "radio" {
 		return nil, errors.New("neznámý druh")
 	}
-	o, err := prikaz("cat " + etc() + "/bouquets." + druh)
+	o, err := box.Prikaz("cat " + box.Etc() + "/bouquets." + druh)
 	if err != nil {
 		return nil, errors.New("přijímač nemá soubor bouquets." + druh)
 	}
 	var out []PrehledInfo
 	for _, r := range strings.Split(o, "\n") {
 		m := reOdkaz.FindStringSubmatch(r)
-		if m == nil || !reSoubor.MatchString(m[1]) {
+		if m == nil || !kanaly.ReSoubor.MatchString(m[1]) {
 			continue
 		}
-		t, _ := prikaz("cat " + etc() + "/" + m[1] + " 2>/dev/null")
+		t, _ := box.Prikaz("cat " + box.Etc() + "/" + m[1] + " 2>/dev/null")
 		nazev, pol := prehledPolozky(t, nil)
 		n := 0
 		for _, p := range pol {
@@ -254,7 +256,7 @@ func edPrehled(soubor string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	t, err := prikaz("cat " + c)
+	t, err := box.Prikaz("cat " + c)
 	if err != nil {
 		return nil, errors.New("přehled se nepodařilo načíst")
 	}
@@ -266,14 +268,12 @@ func edPrehled(soubor string) (map[string]any, error) {
 	return map[string]any{"soubor": soubor, "nazev": nazev, "polozky": pol, "varovani": varovani(soubor)}, nil
 }
 
-func bezDia(s string) string { return strings.ToLower(bezDiakritiky.Replace(strings.ToLower(s))) }
-
 func edHledej(q string, radio bool) []sluzba {
 	edNactiLamedb()
 	edMu.Lock()
 	vse := edLamedb.sluzby
 	edMu.Unlock()
-	q = bezDia(strings.TrimSpace(q))
+	q = kanaly.BezDia(strings.TrimSpace(q))
 	var out []sluzba
 	for _, s := range vse {
 		t := strings.Split(s.Ref, ":")[2]
@@ -281,12 +281,12 @@ func edHledej(q string, radio bool) []sluzba {
 		if jeRadio != radio || s.Nazev == "" {
 			continue
 		}
-		if q == "" || strings.Contains(bezDia(s.Nazev), q) || strings.Contains(bezDia(s.Posk), q) {
+		if q == "" || strings.Contains(kanaly.BezDia(s.Nazev), q) || strings.Contains(kanaly.BezDia(s.Posk), q) {
 			out = append(out, s)
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { // přesná shoda na začátku názvu dřív
-		a, b := strings.HasPrefix(bezDia(out[i].Nazev), q), strings.HasPrefix(bezDia(out[j].Nazev), q)
+		a, b := strings.HasPrefix(kanaly.BezDia(out[i].Nazev), q), strings.HasPrefix(kanaly.BezDia(out[j].Nazev), q)
 		return a && !b
 	})
 	if len(out) > 150 {
@@ -317,8 +317,8 @@ func edZaloha() error {
 	if hotovo {
 		return nil
 	}
-	if o, err := prikaz("cd " + etc() + " && tar czf " + zalohaEditace + ".nova bouquets.* userbouquet.* 2>&1 && mv -f " + zalohaEditace + ".nova " + zalohaEditace); err != nil {
-		return errors.New("zálohu přehledů se nepodařilo vytvořit: " + zkrat(o))
+	if o, err := box.Prikaz("cd " + box.Etc() + " && tar czf " + zalohaEditace + ".nova bouquets.* userbouquet.* 2>&1 && mv -f " + zalohaEditace + ".nova " + zalohaEditace); err != nil {
+		return errors.New("zálohu přehledů se nepodařilo vytvořit: " + box.Zkrat(o))
 	}
 	edMu.Lock()
 	edZalohovano = true
@@ -327,13 +327,7 @@ func edZaloha() error {
 }
 
 func edZapis(cesta, obsah string) error {
-	satMu.Lock()
-	k := sat
-	satMu.Unlock()
-	if k == nil {
-		return errors.New("přijímač není připojený")
-	}
-	s, err := k.NewSession()
+	s, err := box.Relace()
 	if err != nil {
 		return errors.New("spojení s přijímačem se přerušilo, připoj se znovu")
 	}
@@ -343,7 +337,7 @@ func edZapis(cesta, obsah string) error {
 }
 
 func edObnovSeznam() string {
-	if strings.Contains(api("/web/servicelistreload?mode=2"), "True") {
+	if strings.Contains(box.API("/web/servicelistreload?mode=2"), "True") {
 		return "Přijímač seznam načetl."
 	}
 	return "Přijímač změny načte po restartu GUI (webové rozhraní neodpovědělo)."
@@ -363,7 +357,7 @@ func edUloz(soubor, nazev string, pol []Polozka) (string, error) {
 	for _, p := range pol {
 		ref := strings.TrimSpace(p.Ref)
 		if !platnyRef(ref) {
-			return "", errors.New("neplatná položka: " + zkrat(ref))
+			return "", errors.New("neplatná položka: " + box.Zkrat(ref))
 		}
 		b.WriteString("#SERVICE " + ref + "\n")
 		if d := cistyText(p.Popis); d != "" {
@@ -384,8 +378,8 @@ func edPoradi(druh string, soubory []string) (string, error) {
 	if druh != "tv" && druh != "radio" {
 		return "", errors.New("neznámý druh")
 	}
-	c := etc() + "/bouquets." + druh
-	o, err := prikaz("cat " + c)
+	c := box.Etc() + "/bouquets." + druh
+	o, err := box.Prikaz("cat " + c)
 	if err != nil {
 		return "", errors.New("přijímač nemá soubor bouquets." + druh)
 	}
@@ -427,8 +421,8 @@ func edPoradi(druh string, soubory []string) (string, error) {
 }
 
 // fsNahoru: FS_PORADI_V1 – přehledy zemí v daném pořadí na začátek bouquets.<druh>, ostatní beze změny
-func fsNahoru(druh string, soubory []string) error {
-	o, err := prikaz("cat " + etc() + "/bouquets." + druh)
+func Nahoru(druh string, soubory []string) error {
+	o, err := box.Prikaz("cat " + box.Etc() + "/bouquets." + druh)
 	if err != nil {
 		return nil // přijímač tento druh nemá
 	}
@@ -464,14 +458,14 @@ func edNovy(druh, nazev string) (string, error) {
 			return r
 		}
 		return '_'
-	}, bezDia(nazev))
+	}, kanaly.BezDia(nazev))
 	z = strings.Trim(z, "_")
 	if z == "" {
 		z = "novy"
 	}
 	soubor := "userbouquet." + z + "." + druh
 	for i := 2; ; i++ {
-		if o, _ := prikaz("[ -e " + etc() + "/" + soubor + " ] && echo ANO"); !strings.Contains(o, "ANO") {
+		if o, _ := box.Prikaz("[ -e " + box.Etc() + "/" + soubor + " ] && echo ANO"); !strings.Contains(o, "ANO") {
 			break
 		}
 		soubor = fmt.Sprintf("userbouquet.%s_%d.%s", z, i, druh)
@@ -479,10 +473,10 @@ func edNovy(druh, nazev string) (string, error) {
 	if err := edZaloha(); err != nil {
 		return "", err
 	}
-	if err := edZapis(etc()+"/"+soubor, "#NAME "+nazev+"\n"); err != nil {
+	if err := edZapis(box.Etc()+"/"+soubor, "#NAME "+nazev+"\n"); err != nil {
 		return "", errors.New("přehled se nepodařilo vytvořit")
 	}
-	if _, err := prikaz(`printf '%s\n' '#SERVICE 1:7:1:0:0:0:0:0:0:0:FROM BOUQUET "` + soubor + `" ORDER BY bouquet' >> ` + etc() + "/bouquets." + druh); err != nil {
+	if _, err := box.Prikaz(`printf '%s\n' '#SERVICE 1:7:1:0:0:0:0:0:0:0:FROM BOUQUET "` + soubor + `" ORDER BY bouquet' >> ` + box.Etc() + "/bouquets." + druh); err != nil {
 		return "", errors.New("přehled se nepodařilo zařadit")
 	}
 	edObnovSeznam()
@@ -494,26 +488,26 @@ func edSmaz(druh, soubor string) (string, error) {
 	if err != nil || (druh != "tv" && druh != "radio") {
 		return "", errors.New("neplatný přehled")
 	}
-	if o, _ := prikaz("grep -c 'FROM BOUQUET \"" + soubor + "\"' " + etc() + "/bouquets." + druh); strings.TrimSpace(o) == "0" || strings.TrimSpace(o) == "" {
+	if o, _ := box.Prikaz("grep -c 'FROM BOUQUET \"" + soubor + "\"' " + box.Etc() + "/bouquets." + druh); strings.TrimSpace(o) == "0" || strings.TrimSpace(o) == "" {
 		return "", errors.New("takový přehled v seznamu není")
 	}
 	if err := edZaloha(); err != nil {
 		return "", err
 	}
 	esc := strings.NewReplacer(".", `\.`, "+", `\+`).Replace(soubor)
-	if o, err := prikaz(`sed -i '/FROM BOUQUET "` + esc + `"/d' ` + etc() + "/bouquets." + druh + " && rm -f " + c); err != nil {
-		return "", errors.New("přehled se nepodařilo smazat: " + zkrat(o))
+	if o, err := box.Prikaz(`sed -i '/FROM BOUQUET "` + esc + `"/d' ` + box.Etc() + "/bouquets." + druh + " && rm -f " + c); err != nil {
+		return "", errors.New("přehled se nepodařilo smazat: " + box.Zkrat(o))
 	}
 	return "Přehled smazán (je v záloze). " + edObnovSeznam(), nil
 }
 
 func edVrat() (string, error) {
-	o, _ := prikaz("[ -f " + etc() + "/" + zalohaEditace + " ] && echo ANO")
+	o, _ := box.Prikaz("[ -f " + box.Etc() + "/" + zalohaEditace + " ] && echo ANO")
 	if !strings.Contains(o, "ANO") {
 		return "", errors.New("záloha úprav kanálů tu není")
 	}
-	if o, err := prikaz("cd " + etc() + " && rm -f userbouquet.* && tar xzf " + zalohaEditace); err != nil {
-		return "", errors.New("obnova se nepovedla: " + zkrat(o))
+	if o, err := box.Prikaz("cd " + box.Etc() + " && rm -f userbouquet.* && tar xzf " + zalohaEditace); err != nil {
+		return "", errors.New("obnova se nepovedla: " + box.Zkrat(o))
 	}
 	edMu.Lock()
 	edZalohovano = false
@@ -521,7 +515,9 @@ func edVrat() (string, error) {
 	return "Přehledy vráceny do stavu před úpravami. " + edObnovSeznam(), nil
 }
 
-func pridejEditor(m *http.ServeMux, smi func(http.ResponseWriter, *http.Request) bool, jsn func(http.ResponseWriter, any), cti func(*http.Request, any) error) {
+// Pridej zaregistruje obsluhu modulu v okně programu.
+func Pridej(m *http.ServeMux, h web.H) {
+	smi, jsn, cti := h.Smi, h.JSN, h.Cti
 	vysl := func(w http.ResponseWriter, t string, err error) {
 		if err != nil {
 			jsn(w, map[string]any{"chyba": err.Error()})

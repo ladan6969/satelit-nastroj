@@ -1,4 +1,4 @@
-package main
+package picony
 
 import (
 	"net/http"

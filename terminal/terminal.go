@@ -1,6 +1,6 @@
 // Terminál přijímače v okně programu (17. 11. 2026): SSH relace s PTY (xterm-256color), výstup se čte dlouhým dotazem
 // (/term/cti?od=N), vstup a změna velikosti obyčejným POST. Bez WebSocketu – stačí knihovna Go a xterm.js v programu.
-package main
+package terminal
 
 import (
 	"encoding/base64"
@@ -8,6 +8,8 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"satelit-nastroj/box"
+	"satelit-nastroj/web"
 	"strconv"
 	"sync"
 	"time"
@@ -32,9 +34,7 @@ var term = func() *Terminal { t := &Terminal{}; t.zmena = sync.NewCond(&t.mu); r
 const termMax = 2 << 20
 
 func (t *Terminal) start(sloupce, radky int) (int, error) {
-	satMu.Lock()
-	ip, heslo, pripojeno := satIP, satHeslo, sat != nil
-	satMu.Unlock()
+	ip, heslo, pripojeno := box.Udaje()
 	if !pripojeno {
 		return 0, errors.New("přijímač není připojený")
 	}
@@ -46,7 +46,7 @@ func (t *Terminal) start(sloupce, radky int) (int, error) {
 	}
 	t.mu.Unlock()
 	// vlastní SSH spojení: dropbear zavírá nové kanály, když jich na jednom spojení běží víc najednou (načítání editoru)
-	k, err := vytoc(ip, heslo)
+	k, err := box.Vytoc(ip, heslo)
 	if err != nil {
 		return 0, err
 	}
@@ -164,7 +164,9 @@ func (t *Terminal) zavri() {
 	t.mu.Unlock()
 }
 
-func pridejTerminal(m *http.ServeMux, smi func(http.ResponseWriter, *http.Request) bool, jsn func(http.ResponseWriter, any), cti func(*http.Request, any) error) {
+// Pridej zaregistruje obsluhu modulu v okně programu.
+func Pridej(m *http.ServeMux, h web.H) {
+	smi, jsn, cti := h.Smi, h.JSN, h.Cti
 	m.HandleFunc("/term/start", func(w http.ResponseWriter, r *http.Request) {
 		if !smi(w, r) || r.Method != "POST" {
 			return
@@ -221,3 +223,6 @@ func pridejTerminal(m *http.ServeMux, smi func(http.ResponseWriter, *http.Reques
 		}
 	})
 }
+
+// Zavri ukončí terminál (nové připojení k jinému přijímači).
+func Zavri() { term.zavri() }

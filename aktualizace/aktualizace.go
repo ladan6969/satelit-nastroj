@@ -1,0 +1,170 @@
+// Package aktualizace: program se sám aktualizuje podle version.json na ladan.cz (jako MojeTV plugin).
+// Nová verze se stáhne vedle programu, ověří se SHA256, běžící .exe se přejmenuje na .stara (Windows to u běžícího
+// programu dovolí), nová verze se dá na jeho místo a spustí; stará se smaže při dalším startu.
+package aktualizace
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// URL nabídky nové verze; prázdná = aktualizace vypnutá.
+var URL = "https://ladan.cz/e2studio/version.json"
+
+type Info struct {
+	Verze    string `json:"verze"`
+	URL      string `json:"url"`
+	SHA256   string `json:"sha256"`
+	Velikost int64  `json:"velikost,omitempty"`
+	Poznamka string `json:"poznamka,omitempty"`
+}
+
+var (
+	mu       sync.Mutex
+	nalezeno *Info
+)
+
+var reSha = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// Novejsi: je verze a novější než b (čísla oddělená tečkou)?
+func Novejsi(a, b string) bool {
+	pa, pb := strings.Split(a, "."), strings.Split(b, ".")
+	for i := 0; i < len(pa) || i < len(pb); i++ {
+		x, y := 0, 0
+		if i < len(pa) {
+			x, _ = strconv.Atoi(pa[i])
+		}
+		if i < len(pb) {
+			y, _ = strconv.Atoi(pb[i])
+		}
+		if x != y {
+			return x > y
+		}
+	}
+	return false
+}
+
+// Zjisti stáhne version.json; vrátí nabídku, jen když je novější než verze programu.
+func Zjisti(verze, ua string) (*Info, error) {
+	if URL == "" {
+		return nil, nil
+	}
+	q, _ := http.NewRequest("GET", URL, nil)
+	q.Header.Set("User-Agent", ua)
+	r, err := (&http.Client{Timeout: 15 * time.Second}).Do(q)
+	if err != nil {
+		return nil, err
+	}
+	defer r.Body.Close()
+	if r.StatusCode != 200 {
+		return nil, fmt.Errorf("nabídka aktualizace: chyba %d", r.StatusCode)
+	}
+	var i Info
+	if err := json.NewDecoder(io.LimitReader(r.Body, 65536)).Decode(&i); err != nil {
+		return nil, err
+	}
+	i.SHA256 = strings.ToLower(i.SHA256)
+	if !Novejsi(i.Verze, verze) || !strings.HasPrefix(i.URL, "https://") || !reSha.MatchString(i.SHA256) {
+		return nil, nil
+	}
+	mu.Lock()
+	nalezeno = &i
+	mu.Unlock()
+	return &i, nil
+}
+
+// Nalezena: poslední nalezená novější verze (nebo nil).
+func Nalezena() *Info {
+	mu.Lock()
+	defer mu.Unlock()
+	return nalezeno
+}
+
+// Uklid smaže starou verzi po předchozí aktualizaci.
+func Uklid() {
+	if exe, err := os.Executable(); err == nil {
+		os.Remove(exe + ".stara")
+	}
+}
+
+// Stahni stáhne nabídnutou verzi do cil a ověří SHA256.
+func Stahni(i *Info, cil, ua string) error {
+	q, _ := http.NewRequest("GET", i.URL, nil)
+	q.Header.Set("User-Agent", ua)
+	r, err := (&http.Client{Timeout: 10 * time.Minute}).Do(q)
+	if err != nil {
+		return errors.New("novou verzi se nepodařilo stáhnout, zkontroluj internet")
+	}
+	defer r.Body.Close()
+	if r.StatusCode != 200 {
+		return fmt.Errorf("novou verzi se nepodařilo stáhnout (chyba %d)", r.StatusCode)
+	}
+	f, err := os.OpenFile(cil, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o755)
+	if err != nil {
+		return errors.New("novou verzi nejde uložit vedle programu: " + err.Error())
+	}
+	h := sha256.New()
+	_, err = io.Copy(io.MultiWriter(f, h), io.LimitReader(r.Body, 200<<20))
+	if e := f.Close(); err == nil {
+		err = e
+	}
+	if err != nil {
+		os.Remove(cil)
+		return errors.New("stahování nové verze se přerušilo")
+	}
+	if hex.EncodeToString(h.Sum(nil)) != i.SHA256 {
+		os.Remove(cil)
+		return errors.New("stažená verze nesouhlasí s kontrolním součtem, program jsem nezměnil")
+	}
+	return nil
+}
+
+// Proved stáhne novou verzi, vymění ji za běžící program a spustí ji. Po úspěchu má volající program ukončit.
+func Proved(ua string) error {
+	i := Nalezena()
+	if i == nil {
+		return errors.New("novější verze není")
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	if exe, err = filepath.EvalSymlinks(exe); err != nil {
+		return err
+	}
+	nova := exe + ".nova"
+	if err := Stahni(i, nova, ua); err != nil {
+		return err
+	}
+	stara := exe + ".stara"
+	os.Remove(stara)
+	if err := os.Rename(exe, stara); err != nil {
+		os.Remove(nova)
+		return errors.New("program nejde vyměnit (složka jen pro čtení?): " + err.Error())
+	}
+	if err := os.Rename(nova, exe); err != nil {
+		os.Rename(stara, exe)
+		return errors.New("program nejde vyměnit: " + err.Error())
+	}
+	c := exec.Command(exe, os.Args[1:]...)
+	c.Stdout, c.Stderr = os.Stdout, os.Stderr
+	if err := c.Start(); err != nil {
+		os.Rename(exe, nova)
+		os.Rename(stara, exe)
+		return errors.New("novou verzi nejde spustit: " + err.Error())
+	}
+	return nil
+}

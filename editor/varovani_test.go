@@ -1,13 +1,14 @@
-package main
+package editor
 
 import (
+	"satelit-nastroj/box"
 	"strings"
 	"testing"
 )
 
 func TestVarovaniFastScan(t *testing.T) {
-	puv := prikaz
-	defer func() { prikaz = puv; edReset() }()
+	puv := box.Prikaz
+	defer func() { box.Prikaz = puv; Reset() }()
 	for _, c := range []struct {
 		settings string
 		soubor   string
@@ -20,9 +21,9 @@ func TestVarovaniFastScan(t *testing.T) {
 		{"", "userbouquet.skylink.tv", false},
 		{"config.misc.fastscan.last_configuration=('1', 'Skylink Czech Republic', True, True, False, False)", "userbouquet.skylink.tv", false},
 	} {
-		edReset()
+		Reset()
 		s := c.settings
-		prikaz = func(string) (string, error) { return s, nil }
+		box.Prikaz = func(string) (string, error) { return s, nil }
 		if v := varovani(c.soubor) != ""; v != c.ceka {
 			t.Errorf("%q / %q: varování %v, čekáno %v", strings.SplitN(c.settings, "\n", 2)[0], c.soubor, v, c.ceka)
 		}
