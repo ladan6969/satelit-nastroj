@@ -16,6 +16,8 @@ Dnes umí:
 - **Pluginy a softcamy**: hledání ve feedu, instalace a odinstalace, softcam feed, přepnutí a restart softcamu,
   nahrání emulátoru nebo .ipk z počítače (s kontrolou procesoru) a jeho smazání
 - **Emulátory**: úprava konfigurace OSCamu/NCamu se zálohou původního souboru, log
+- **Image**: nahrání zálohy image ze ZIPu (z počítače nebo už uloženého v přijímači) přes ofgwrite – kontrola
+  modelu a místa, výběr slotu u multibootu a restart do něj, zkouška nanečisto (`ofgwrite -n`)
 - **Čerstvý image**: když root nemá heslo a jde jen telnet, program heslo nastaví přes telnet a připojí se
 - **Terminál**: SSH s xterm.js přímo v okně programu
 - **Samoaktualizace**: podle `version.json`, ověření SHA256
@@ -46,6 +48,7 @@ go test ./...
 | `terminal/` | terminál |
 | `soubory/` | správce souborů (počítač ↔ přijímač) |
 | `balicky/` | pluginy, softcamy, softcam feed, nahrání emulátorů, konfigurace emulátorů |
+| `image/` | nahrání image ze ZIPu (ofgwrite, multiboot) |
 | `aktualizace/` | samoaktualizace programu |
 | `web/` | okno programu (HTML, JS, xterm.js) |
 

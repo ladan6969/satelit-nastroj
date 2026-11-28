@@ -15,6 +15,7 @@ import (
 	"satelit-nastroj/box"
 	"satelit-nastroj/editor"
 	"satelit-nastroj/fastscan"
+	"satelit-nastroj/image"
 	"satelit-nastroj/picony"
 	"satelit-nastroj/prubeh"
 	"satelit-nastroj/softcam"
@@ -59,6 +60,7 @@ func main() {
 		aktualizace.URL = u
 	}
 	aktualizace.Uklid()
+	image.UklidStare()
 	go aktualizace.Zjisti(verze, box.UA)
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -247,6 +249,7 @@ func main() {
 	terminal.Pridej(m, h)
 	soubory.Pridej(m, h)
 	balicky.Pridej(m, h)
+	image.Pridej(m, h)
 	m.HandleFunc("/web/", func(w http.ResponseWriter, r *http.Request) { // skripty a styly – jen soubory z programu
 		jm := strings.TrimPrefix(r.URL.Path, "/web/")
 		if r.Host != l.Addr().String() || strings.Contains(jm, "/") || jm == "index.html" {
