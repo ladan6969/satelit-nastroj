@@ -21,6 +21,8 @@ Dnes umí:
 - **Image z internetu**: jako Flash Online v přijímači – openATV, OpenPLi, OpenViX, OpenBH, OpenHDF, OpenSPA, TeamBlue
   podle modelu (seznamy images.mynonpublic.com a OpenATV/FlashImage), výběr slotu, kontrola místa (výzva k vložení
   USB flashky); přehled multiboot slotů s obsahem hned po připojení, spuštění jiného slotu
+- **Záloha image**: jako Software → Záloha image (kernel dd, rootfs tar + bzip2/pbzip2, ZIP se složkou modelu podle
+  /usr/lib/enigma.info), běžící systém i jiný slot, na disk přijímače; stažení do počítače a mazání ZIPů
 - **Image**: nahrání zálohy image ze ZIPu (z počítače nebo už uloženého v přijímači) přes ofgwrite – kontrola
   modelu a místa, výběr slotu u multibootu a restart do něj, zkouška nanečisto (`ofgwrite -n`)
 - **Čerstvý image**: když root nemá heslo a jde jen telnet, program heslo nastaví přes telnet a připojí se

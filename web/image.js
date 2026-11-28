@@ -16,7 +16,7 @@
       IP.zipy.forEach(function (z) { var o = el('option', '', z.jmeno + ' (' + mb(z.vel) + ')'); o.value = z.jmeno; s.appendChild(o) });
       if (!IP.zipy.length) { var o = el('option', '', 'V přijímači žádný ZIP není (hledám v /media/*/images)'); o.value = ''; s.appendChild(o) }
       if (d.uloha && d.uloha.bezi) { $('iro').hidden = false; $('ipr').hidden = false; stav() }
-      sloty(); onSloty(); onDistribuce()
+      sloty(); onSloty(); onDistribuce(); zaloha()
     }
   }
   function ukaz(r) {
@@ -107,6 +107,7 @@
       var u = $('ipl'); u.innerHTML = ''; (d.log || []).forEach(function (t) { u.appendChild(el('li', '', t)) }); u.scrollTop = u.scrollHeight;
       if (d.bezi) { tm = setTimeout(stav, 1000); return }
       var v = $('ipv'); if (d.chyba) chyba(v, d.chyba); else if (d.hotovo) { v.className = 'ok'; v.textContent = 'Hotovo.' }
+      if (d.hotovo) info()
     })
   }
   // ── image z internetu ──
@@ -165,6 +166,28 @@
     ukazView('image');
     setTimeout(function () { if (IP && IP.multi) { $('ios').value = n; onSlot() } $('ion').scrollIntoView({ behavior: 'smooth' }) }, 50)
   }
+  // ── záloha image ──
+  function zaloha() {
+    var s = $('izsl'); s.innerHTML = '';
+    $('izss').hidden = !(IP && IP.multi);
+    if (IP && IP.multi) IP.sloty.filter(function (x) { return x.image }).forEach(function (x) { var o = el('option', '', 'Slot ' + x.cislo + ' – ' + popisSlotu(x) + (x.aktualni ? ' (běží)' : '')); o.value = x.cislo; if (x.aktualni) o.selected = true; s.appendChild(o) });
+    var l = $('izl'); l.innerHTML = ''; l.className = '';
+    if (!IP || !IP.zipy.length) { l.className = 's'; l.textContent = 'Na disku přijímače (/media/*/images) žádný ZIP není.'; return }
+    IP.zipy.slice().sort(function (a, b) { return a.jmeno < b.jmeno ? 1 : -1 }).forEach(function (z) {
+      var r = el('div', 'slr'); var jm = z.jmeno.split('/').pop();
+      r.appendChild(el('span', 'si', jm)); r.appendChild(el('span', 's', Math.round(z.vel / 1048576) + ' MB'));
+      var a = el('a', 'm', 'Stáhnout'); a.href = '/img/zip/stahnout?t=' + T + '&cesta=' + encodeURIComponent(z.jmeno); a.setAttribute('download', jm);
+      a.style.cssText = 'text-decoration:none;border:1px solid #c3cfde;border-radius:6px;padding:4px 10px;font-size:.85rem;color:#1d3554;background:#fff'; r.appendChild(a);
+      var d = el('button', 'm mx', 'Smazat'); d.type = 'button';
+      d.onclick = function () { if (!confirm('Smazat ' + jm + ' z přijímače?')) return; post('/img/zip/smazat', { Cesta: z.jmeno }, function (x) { if (!x || x.chyba) return chyba($('izz'), (x && x.chyba) || 'Program neodpovídá.'); $('izz').className = 'ok'; $('izz').textContent = 'Smazáno.'; info() }) };
+      r.appendChild(d); l.appendChild(r)
+    })
+  }
+  $('izb').onclick = function () {
+    var slot = IP && IP.multi ? +$('izsl').value : 0;
+    $('izz').textContent = ''; $('ipr').hidden = false; $('ipv').textContent = '';
+    post('/img/zaloha', { Slot: slot }, function (d) { if (!d || d.chyba) { $('ipr').hidden = true; return chyba($('izz'), (d && d.chyba) || 'Program neodpovídá.') } stav(); $('ipr').scrollIntoView({ behavior: 'smooth' }) })
+  };
   var hotovo = false;
   window.otevri_image = function () { if (!hotovo) { hotovo = true; info() } };
   var puv = window.spravaReset;

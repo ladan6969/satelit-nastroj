@@ -135,6 +135,36 @@ func Pridej(m *http.ServeMux, h web.H) {
 		}
 		h.JSN(w, map[string]any{})
 	})
+	m.HandleFunc("/img/zaloha", func(w http.ResponseWriter, r *http.Request) {
+		var q struct{ Slot int }
+		if !h.Smi(w, r) || r.Method != "POST" || h.Cti(r, &q) != nil {
+			return
+		}
+		if err := ZalohaStart(q.Slot); err != nil {
+			h.Chyba(w, err)
+			return
+		}
+		h.JSN(w, map[string]any{})
+	})
+	m.HandleFunc("/img/zip/stahnout", func(w http.ResponseWriter, r *http.Request) {
+		if !h.Smi(w, r) {
+			return
+		}
+		if err := StahniZip(w, r.URL.Query().Get("cesta")); err != nil {
+			http.Error(w, err.Error(), 404)
+		}
+	})
+	m.HandleFunc("/img/zip/smazat", func(w http.ResponseWriter, r *http.Request) {
+		var q struct{ Cesta string }
+		if !h.Smi(w, r) || r.Method != "POST" || h.Cti(r, &q) != nil {
+			return
+		}
+		if err := SmazZip(q.Cesta); err != nil {
+			h.Chyba(w, err)
+			return
+		}
+		h.JSN(w, map[string]any{})
+	})
 	m.HandleFunc("/img/uloha", func(w http.ResponseWriter, r *http.Request) {
 		if h.Smi(w, r) {
 			h.JSN(w, Uloha.Stav())
