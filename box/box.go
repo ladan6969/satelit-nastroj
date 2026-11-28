@@ -57,8 +57,9 @@ func klient() *ssh.Client {
 	return sat
 }
 
-// soubeh: dropbear odmítá další kanály, když jich na jednom spojení běží víc najednou (okno posílá dotazy souběžně)
-var soubeh = make(chan struct{}, 3)
+// soubeh: příkazy na hlavním spojení jeden po druhém. Dropbear (GigaBlue, openATV 7.5) shodí celé spojení, když se
+// otevře nový kanál, zatímco jiným teče velký výstup (opkg list, 2 MB) – zjištěno 28. 11. 2026.
+var soubeh = make(chan struct{}, 1)
 
 // Prikaz spustí příkaz shellu na přijímači a vrátí stdout+stderr. Proměnná kvůli testům.
 var Prikaz = func(c string) (string, error) {
@@ -68,8 +69,8 @@ var Prikaz = func(c string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer s.Close()
 	o, err := s.CombinedOutput(c)
+	s.Close()
 	return string(o), err
 }
 
@@ -80,18 +81,57 @@ func Relace() (*ssh.Session, error) {
 		return nil, ErrNepripojeno
 	}
 	var err error
-	for i := 0; i < 25; i++ { // kanál odmítnutý kvůli souběhu – chvíli zkoušet; mrtvé spojení skončí hned chybou EOF
+	for i := 0; i < 25; i++ { // kanál odmítnutý kvůli souběhu – chvíli zkoušet
 		var s *ssh.Session
 		if s, err = k.NewSession(); err == nil {
 			return s, nil
 		}
 		if errors.Is(err, io.EOF) || strings.Contains(err.Error(), "closed") {
-			break
+			// spojení spadlo (přijímač, síť) – znovu se připojit se stejnými údaji
+			if k = obnov(k); k == nil {
+				break
+			}
+			continue
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
 	return nil, errors.New("spojení s přijímačem se přerušilo, připoj se znovu")
 }
+
+// obnov: nové hlavní spojení místo spadlého (jen jednou za pád – kdo přijde pozdě, dostane už nové)
+func obnov(stare *ssh.Client) *ssh.Client {
+	obnovMu.Lock()
+	defer obnovMu.Unlock()
+	mu.Lock()
+	akt, a, h := sat, ip, heslo
+	mu.Unlock()
+	if akt != stare { // mezitím obnovil někdo jiný
+		return akt
+	}
+	if akt == nil || a == "" {
+		return nil
+	}
+	k, err := Vytoc(a, h)
+	if err != nil {
+		return nil
+	}
+	mu.Lock()
+	if sat != stare { // mezitím nové připojení z okna
+		mu.Unlock()
+		k.Close()
+		return klient()
+	}
+	stare.Close()
+	if ftp != nil {
+		ftp.Close()
+		ftp = nil
+	}
+	sat = k
+	mu.Unlock()
+	return k
+}
+
+var obnovMu sync.Mutex
 
 // PrikazVstup spustí příkaz se vstupem na stdin.
 func PrikazVstup(c string, vstup io.Reader) (string, error) {

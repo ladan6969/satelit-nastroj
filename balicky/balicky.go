@@ -14,6 +14,7 @@ import (
 	"path"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -151,6 +152,17 @@ func Hledej(q, d string) ([]Balik, int, error) {
 	return out, celkem, nil
 }
 
+// StariFeedu: kolik sekund je seznam balíků (opkg update) starý; -1 = žádný seznam
+func StariFeedu() int64 {
+	o, _ := box.Prikaz(`d=/var/lib/opkg/lists; [ -d /usr/lib/opkg/lists ] && [ ! -d $d ] && d=/usr/lib/opkg/lists
+f=$(ls -t $d 2>/dev/null | head -1); if [ -n "$f" ]; then echo $(( $(date +%s) - $(stat -c %Y "$d/$f") )); else echo -1; fi`)
+	n, err := strconv.ParseInt(strings.TrimSpace(o), 10, 64)
+	if err != nil {
+		return -1
+	}
+	return n
+}
+
 // ── akce na pozadí ───────────────────────────────────────────────────────
 
 func nahrava() bool { return strings.Contains(box.API("/web/timerlist"), "<e2state>2") }
@@ -195,6 +207,10 @@ func Instaluj(baliky []string) error {
 		}
 	}
 	return spust(func(p *prubeh.Prubeh) error {
+		if st := StariFeedu(); st < 0 || st > 3600 { // starý seznam → opkg by chtěl verze, které už na serveru nejsou (404)
+			p.Krok("Načítám aktuální seznam balíků (opkg update)…", 15)
+			opkg(p, "opkg update")
+		}
 		p.Krok("Instaluji "+strings.Join(baliky, ", ")+"…", 30)
 		if err := opkg(p, "opkg install "+strings.Join(baliky, " ")); err != nil {
 			return err
@@ -267,7 +283,12 @@ func SoftcamFeed() error {
 		if err != nil || !strings.Contains(o, "succesfully installed") {
 			return errors.New("instalace softcam feedu se nepovedla")
 		}
-		p.Zapis("Softcam feed je nainstalovaný. Softcamy najdeš v seznamu pod volbou Softcamy.")
+		// skript dělá opkg update jen potichu (>/dev/null) – načíst seznam znovu viditelně, ať jsou softcamy z feedu hned k dispozici
+		p.Krok("Načítám seznam balíků i ze softcam feedu (opkg update)…", 80)
+		if err := opkg(p, "opkg update"); err != nil {
+			return errors.New("feed je přidaný, ale opkg update skončil chybou – zkus „Načíst feed znovu“")
+		}
+		p.Zapis("Softcam feed je nainstalovaný a seznam balíků načtený. Softcamy najdeš v seznamu pod volbou Softcamy.")
 		return nil
 	})
 }
@@ -306,6 +327,7 @@ true`)
 	}
 	m["softcamy"] = cams
 	m["nahrane"] = nahrane()
+	m["stariFeedu"] = StariFeedu()
 	return m, nil
 }
 
@@ -421,12 +443,22 @@ func Nahraj(jmeno string, data []byte) (string, error) {
 		if err := zapis(t); err != nil {
 			return "", errors.New("balík nejde nahrát do /tmp: " + err.Error())
 		}
+		pred, _ := box.Prikaz("ls /etc/opkg 2>/dev/null; md5sum /etc/opkg/*.conf 2>/dev/null")
 		o, err := box.Prikaz("opkg install --force-reinstall " + t + " 2>&1; e=$?; rm -f " + t + "; exit $e")
 		Reset()
 		if err != nil {
 			return "", errors.New("instalace balíku selhala: " + box.Zkrat(o))
 		}
-		return "Balík je nainstalovaný. " + box.Zkrat(o), nil
+		zprava := "Balík je nainstalovaný. " + box.Zkrat(o)
+		// balík přidal nebo změnil feed (např. softcam-feed-universal) → bez opkg update by jeho balíky nebyly vidět
+		if po, _ := box.Prikaz("ls /etc/opkg 2>/dev/null; md5sum /etc/opkg/*.conf 2>/dev/null"); po != pred {
+			if u, err := box.Prikaz("opkg update 2>&1"); err != nil {
+				zprava += " Balík změnil zdroje balíků, ale opkg update skončil chybou: " + box.Zkrat(u)
+			} else {
+				zprava += " Balík přidal zdroj balíků – seznam je načtený znovu (opkg update)."
+			}
+		}
+		return zprava, nil
 	}
 	u, _ := box.Prikaz("uname -m")
 	arch, sedi, err := elfStroj(data, u)

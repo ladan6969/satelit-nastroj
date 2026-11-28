@@ -200,7 +200,19 @@
     $('apr').hidden = false; $('apv').textContent = '';
     post('/bal/archiv', v, function (d) { if (!d || d.chyba) return hlaska($('apv'), d); aUloha() })
   };
-  window.otevri_baliky = function () { bStav(); bHledej(); aStav() };
+  var feedOveren = false;
+  window.otevri_baliky = function () {
+    bStav(); bHledej(); aStav();
+    if (feedOveren) return; feedOveren = true;
+    // seznam balíků starší než den (nebo žádný) se při prvním otevření po připojení sám obnoví
+    get('/bal/stav', {}, function (d) {
+      if (!d || d.chyba || (d.uloha && d.uloha.bezi)) return;
+      if (d.stariFeedu >= 0 && d.stariFeedu <= 86400) return;
+      $('bpr').hidden = false;
+      $('bpv').className = 's'; $('bpv').textContent = d.stariFeedu < 0 ? 'Přijímač nemá seznam balíků, načítám ho…' : 'Seznam balíků je starý ' + Math.round(d.stariFeedu / 86400) + ' dní, načítám aktuální…';
+      bAkce('update')
+    })
+  };
 
   // ── nastavení emulátorů ──────────────────────────────────────────────
   var EMU = [], EC = null;
@@ -231,5 +243,5 @@
   $('erst').onclick = function () { var z = $('eedz'); $('eedw').hidden = false; z.className = 's'; z.textContent = 'Restartuji softcam…'; post('/bal/akce', { Co: 'restart' }, function (d) { if (!d || d.chyba) return hlaska(z, d); setTimeout(function () { get('/bal/uloha', {}, function (u) { hlaska(z, u && u.chyba ? u : { zprava: 'Softcam je restartovaný.' }) }) }, 3500) }) };
   $('elog').onclick = function () { var x = EMU[+$('eds2').value]; if (!x || !x.log) return; get('/emu/log', { cesta: x.log }, function (d) { var p = $('elogt'); p.hidden = false; p.textContent = !d ? 'Program neodpovídá.' : (d.chyba || d.text || '(log je prázdný)'); p.scrollTop = p.scrollHeight }) };
   window.otevri_emu = function () { if (!EMU.length) eNacti() };
-  window.spravaReset = function () { fsHotovo = false; EMU = []; $('eedw').hidden = true; $('elogt').hidden = true };
+  window.spravaReset = function () { feedOveren = false; fsHotovo = false; EMU = []; $('eedw').hidden = true; $('elogt').hidden = true };
 })();
