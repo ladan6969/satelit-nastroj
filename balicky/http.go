@@ -112,6 +112,26 @@ func Pridej(m *http.ServeMux, h web.H) {
 			vysl(w, t, err)
 		}
 	})
+	m.HandleFunc("/bal/archiv", func(w http.ResponseWriter, r *http.Request) {
+		if !h.Smi(w, r) {
+			return
+		}
+		if r.Method != "POST" {
+			s, err := ArchivStav()
+			if err != nil {
+				h.Chyba(w, err)
+				return
+			}
+			h.JSN(w, s)
+			return
+		}
+		var v VolbyArchiv
+		if h.Cti(r, &v) != nil {
+			w.WriteHeader(400)
+			return
+		}
+		vysl(w, "", InstalujArchiv(v))
+	})
 	m.HandleFunc("/emu/seznam", func(w http.ResponseWriter, r *http.Request) {
 		if !h.Smi(w, r) {
 			return

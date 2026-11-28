@@ -150,6 +150,15 @@ button.d{background:#fff;color:#1557b0;border:1px solid #b7cbe6}button.d:hover:n
 <section class="k"><h2>Softcamy</h2><div id="bsi" class="s">Načítám…</div>
 <div class="bar2" style="margin-top:10px"><select id="bsc" style="flex:1;min-width:200px"></select><button class="d" id="bsa" type="button">Přepnout na vybraný</button><button class="d" id="bsr" type="button">Restartovat softcam</button></div>
 <div class="bar2" style="margin-top:10px"><button class="d" id="bsf" type="button">Nainstalovat softcam feed</button><span class="s" id="bsfs" style="font-size:.85rem"></span></div></section>
+<section class="k"><h2>Archiv CZSK</h2><div id="acs" class="s">Načítám…</div>
+<label class="v" style="margin-top:8px"><input type="checkbox" id="aca"><span><b>Archiv CZSK</b> <small id="aca2"></small><br><small>Plugin pro CZ/SK video archivy (github.com/archivczsk). Další aktualizace si pak hlídá sám.</small></span></label>
+<label class="v"><input type="checkbox" id="acsv"><span><b>ServiceApp + exteplayer3</b> <small id="acsv2"></small><br><small>Doporučeno – jiný přehrávač (exteplayer3/gstplayer) pro streamy, které vestavěný nepřehraje.</small></span></label>
+<label class="v"><input type="checkbox" id="acsu"><span><b>SubsSupport</b> <small id="acsu2"></small><br><small>Doporučeno – titulky ve filmech.</small></span></label>
+<label class="v"><input type="checkbox" id="acex"><span><b>Vylepšený exteplayer3</b> <small id="acex2"></small><br><small>Pro MPEG-DASH a DRM (github.com/skyjet18/exteplayer3, verze podle procesoru přijímače). Nahradí exteplayer3 z feedu. Archiv CZSK ho umí nabídnout i sám.</small></span></label>
+<label class="v"><input type="checkbox" id="accu"><span><b>curl</b> <small id="accu2"></small><br><small>Jen pro ruční instalaci z návodu, program ho nepotřebuje.</small></span></label>
+<label class="v"><input type="checkbox" id="acr" checked><span>Po instalaci restartovat GUI</span></label>
+<div class="rad"><button id="acb" type="button">Nainstalovat vybrané</button></div>
+<div id="apr" hidden style="margin-top:10px"><div id="apk"></div><div class="bar"><i id="apc"></i></div><ul id="apl" class="s" style="font-size:.85rem;max-height:220px;overflow:auto"></ul><div id="apv"></div></div></section>
 <section class="k"><h2>Pluginy a balíčky z feedu</h2>
 <div class="bar2"><input type="text" id="bq" placeholder="Hledat (např. epg, oscam, iptv)" style="flex:2;min-width:200px" autocomplete="off"><select id="bd" style="flex:1;min-width:150px"><option value="pluginy">Pluginy</option><option value="softcamy">Softcamy</option><option value="nainstalovane">Nainstalované</option><option value="vse">Vše</option></select></div>
 <div class="bar2" style="margin-top:8px"><button class="d" id="bu" type="button">Načíst feed znovu (opkg update)</button><button class="d" id="bg" type="button">Restartovat GUI</button><span id="bn" class="s" style="font-size:.85rem"></span></div>

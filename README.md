@@ -15,6 +15,8 @@ Dnes umí:
   mazání, přejmenování, úprava textových souborů
 - **Pluginy a softcamy**: hledání ve feedu, instalace a odinstalace, softcam feed, přepnutí a restart softcamu,
   nahrání emulátoru nebo .ipk z počítače (s kontrolou procesoru) a jeho smazání
+- **Archiv CZSK**: instalace podle oficiálního návodu (poslední verze z github.com/archivczsk) a doporučené součásti
+  ServiceApp + exteplayer3, SubsSupport, vylepšený exteplayer3 (skyjet18, podle procesoru), curl; restart GUI
 - **Emulátory**: úprava konfigurace OSCamu/NCamu se zálohou původního souboru, log
 - **Image**: nahrání zálohy image ze ZIPu (z počítače nebo už uloženého v přijímači) přes ofgwrite – kontrola
   modelu a místa, výběr slotu u multibootu a restart do něj, zkouška nanečisto (`ofgwrite -n`)

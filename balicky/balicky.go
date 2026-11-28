@@ -85,11 +85,8 @@ func nacti(znovu bool) error {
 	if err != nil && o == "" {
 		return errors.New("seznam balíků nejde načíst (opkg)")
 	}
-	i, _ := box.Prikaz("opkg list-installed 2>/dev/null")
-	n := map[string]string{}
-	for _, b := range rozeber(i) {
-		n[b.Nazev] = b.Verze
-	}
+	i, _ := box.Prikaz("for f in /var/lib/opkg/status /usr/lib/opkg/status /var/lib/dpkg/status; do [ -f $f ] && cat $f && break; done; true")
+	n := rozeberStatus(i) // bez zámku opkg (souběh s jinou akcí)
 	f := rozeber(o)
 	mu.Lock()
 	feed, instal, nacteno = f, n, true

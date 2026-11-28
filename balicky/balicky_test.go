@@ -35,3 +35,30 @@ func TestElf(t *testing.T) {
 		t.Fatal("ne-ELF")
 	}
 }
+
+func TestVyberExte(t *testing.T) {
+	as := []asset{{Name: "exteplayer3_188_ffmpeg9_aarch64.ipk"}, {Name: "exteplayer3_188_ffmpeg9_armhf_dreamos.deb"}, {Name: "exteplayer3_188_ffmpeg9_armv7ahf.ipk"},
+		{Name: "exteplayer3_188_ffmpeg9_mips32el.ipk"}, {Name: "exteplayer3_188_ffmpeg9_mipsel_dreamos.deb"}}
+	for _, c := range []struct {
+		u   string
+		dm  bool
+		cek string
+	}{{"armv7l\n", false, "exteplayer3_188_ffmpeg9_armv7ahf.ipk"}, {"mips", false, "exteplayer3_188_ffmpeg9_mips32el.ipk"}, {"aarch64", false, "exteplayer3_188_ffmpeg9_aarch64.ipk"},
+		{"aarch64", true, "exteplayer3_188_ffmpeg9_armhf_dreamos.deb"}, {"mips", true, "exteplayer3_188_ffmpeg9_mipsel_dreamos.deb"}} {
+		a, err := vyberExte(as, c.u, c.dm)
+		if err != nil || a.Name != c.cek {
+			t.Errorf("%q %v: %s %v", c.u, c.dm, a.Name, err)
+		}
+	}
+	if _, err := vyberExte(as, "sh4", false); err == nil {
+		t.Error("sh4 nemá balík")
+	}
+}
+
+func TestStatus(t *testing.T) {
+	o := "dreamos=0\nPackage: exteplayer3\nVersion: 188\nStatus: install user installed\nArchitecture: cortexa15hf\n\nPackage: curl\nVersion: 8.9.1-r0\nStatus: deinstall ok not-installed\n\nPackage: enigma2-plugin-extensions-archivczsk\nStatus: install ok installed\nVersion: 3.9.5\n"
+	n := rozeberStatus(o)
+	if n["exteplayer3"] != "188" || n["enigma2-plugin-extensions-archivczsk"] != "3.9.5" || n["curl"] != "" {
+		t.Fatal(n)
+	}
+}

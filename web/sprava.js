@@ -170,7 +170,37 @@
     var fd = new FormData(); fd.append('soubor', f); z.className = 's'; z.textContent = 'Nahrávám ' + f.name + '…'; var b = this; b.disabled = true;
     fetch('/bal/nahrat?t=' + T, { method: 'POST', body: fd }).then(function (r) { return r.json() }).then(function (d) { b.disabled = false; hlaska(z, d); bStav() }).catch(function () { b.disabled = false; hlaska(z, null) })
   };
-  window.otevri_baliky = function () { bStav(); bHledej() };
+  // ── Archiv CZSK ──
+  var aTm = null, AC = [['aca', 'enigma2-plugin-extensions-archivczsk'], ['acsv', 'enigma2-plugin-systemplugins-serviceapp'], ['acsu', 'enigma2-plugin-extensions-subssupport'], ['acex', 'exteplayer3'], ['accu', 'curl']];
+  function aStav() {
+    get('/bal/archiv', {}, function (d) {
+      if (!d || d.chyba) { $('acs').textContent = (d && d.chyba) || 'Program neodpovídá.'; return }
+      var n = d.nainstalovano || {}, a = n['enigma2-plugin-extensions-archivczsk'];
+      $('acs').textContent = (a ? 'Archiv CZSK ' + a + ' je nainstalovaný' : 'Archiv CZSK v přijímači není') + (d.posledni ? ', poslední verze ' + d.posledni + '.' : '.') + (d.dreamos ? ' DreamOS (dpkg).' : '');
+      AC.forEach(function (x) { var v = n[x[1]]; $(x[0] + '2').textContent = v ? '(nainstalováno ' + v + ')' : '(není)' });
+      $('aca').checked = !a || (d.posledni && a.indexOf(d.posledni) !== 0);
+      $('acsv').checked = !n['enigma2-plugin-systemplugins-serviceapp'] || !n['exteplayer3'];
+      $('acsu').checked = !n['enigma2-plugin-extensions-subssupport'];
+      $('acex').checked = false; $('accu').checked = false
+    })
+  }
+  function aUloha() {
+    clearTimeout(aTm);
+    get('/bal/uloha', {}, function (d) {
+      if (!d) return;
+      $('apk').textContent = d.krok || ''; $('apc').style.width = (d.pct || 0) + '%';
+      var u = $('apl'); u.innerHTML = ''; (d.log || []).forEach(function (t) { u.appendChild(el('li', '', t)) }); u.scrollTop = u.scrollHeight;
+      if (d.bezi) { aTm = setTimeout(aUloha, 800); return }
+      if (d.chyba) hlaska($('apv'), d); else if (d.hotovo) hlaska($('apv'), { zprava: 'Hotovo.' });
+      aStav(); bStav()
+    })
+  }
+  $('acb').onclick = function () {
+    var v = { Archiv: $('aca').checked, ServiceApp: $('acsv').checked, SubsSupport: $('acsu').checked, ExtePlayer: $('acex').checked, Curl: $('accu').checked, Restart: $('acr').checked };
+    $('apr').hidden = false; $('apv').textContent = '';
+    post('/bal/archiv', v, function (d) { if (!d || d.chyba) return hlaska($('apv'), d); aUloha() })
+  };
+  window.otevri_baliky = function () { bStav(); bHledej(); aStav() };
 
   // ── nastavení emulátorů ──────────────────────────────────────────────
   var EMU = [], EC = null;

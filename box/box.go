@@ -57,8 +57,13 @@ func klient() *ssh.Client {
 	return sat
 }
 
+// soubeh: dropbear odmítá další kanály, když jich na jednom spojení běží víc najednou (okno posílá dotazy souběžně)
+var soubeh = make(chan struct{}, 3)
+
 // Prikaz spustí příkaz shellu na přijímači a vrátí stdout+stderr. Proměnná kvůli testům.
 var Prikaz = func(c string) (string, error) {
+	soubeh <- struct{}{}
+	defer func() { <-soubeh }()
 	s, err := Relace()
 	if err != nil {
 		return "", err
@@ -74,15 +79,24 @@ func Relace() (*ssh.Session, error) {
 	if k == nil {
 		return nil, ErrNepripojeno
 	}
-	s, err := k.NewSession()
-	if err != nil {
-		return nil, errors.New("spojení s přijímačem se přerušilo, připoj se znovu")
+	var err error
+	for i := 0; i < 25; i++ { // kanál odmítnutý kvůli souběhu – chvíli zkoušet; mrtvé spojení skončí hned chybou EOF
+		var s *ssh.Session
+		if s, err = k.NewSession(); err == nil {
+			return s, nil
+		}
+		if errors.Is(err, io.EOF) || strings.Contains(err.Error(), "closed") {
+			break
+		}
+		time.Sleep(200 * time.Millisecond)
 	}
-	return s, nil
+	return nil, errors.New("spojení s přijímačem se přerušilo, připoj se znovu")
 }
 
 // PrikazVstup spustí příkaz se vstupem na stdin.
 func PrikazVstup(c string, vstup io.Reader) (string, error) {
+	soubeh <- struct{}{}
+	defer func() { <-soubeh }()
 	s, err := Relace()
 	if err != nil {
 		return "", err
