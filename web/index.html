@@ -1,7 +1,15 @@
-<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CANAL+ a picony</title>
+<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>@NAZEV@</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f4f6f9;color:#17202e;font:16px/1.5 "Segoe UI",Roboto,Arial,sans-serif;padding:32px 16px}
-main{max-width:640px;margin:0 auto;display:grid;gap:18px}h1{margin:0;font-size:1.6rem}h2{margin:0 0 10px;font-size:1.08rem}small,.s{color:#566377}
+*{box-sizing:border-box}body{margin:0;background:#f4f6f9;color:#17202e;font:16px/1.5 "Segoe UI",Roboto,Arial,sans-serif}
+.app{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:100vh}
+nav{background:#fff;border-right:1px solid #d9e0ea;padding:22px 12px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:2px}
+nav .logo{padding:0 10px 16px}nav .logo b{display:block;font-size:1.25rem}nav .logo small{font-size:.82rem}
+nav a{display:block;padding:8px 10px;border-radius:7px;color:#17202e;text-decoration:none;cursor:pointer;font-weight:500}nav a:hover{background:#eef2f7}
+nav a.on{background:#e8f0fb;color:#1763b8;font-weight:600}nav a.dis{color:#a0aab8;pointer-events:none}
+nav #navbox{margin-top:auto;padding:10px;font-size:.85rem;border-top:1px solid #eef1f5}
+.obsah{padding:28px 24px;min-width:0}.obsah>[data-view]{max-width:680px;display:grid;gap:18px}.obsah>[data-view].siroky{max-width:1040px}
+#akt{max-width:680px;margin:0 0 18px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+@media(max-width:760px){.app{grid-template-columns:1fr}nav{position:static;height:auto;flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid #d9e0ea;padding:10px}nav .logo{width:100%;padding:0 10px 6px}nav #navbox{display:none}}h1{margin:0;font-size:1.6rem}h2{margin:0 0 10px;font-size:1.08rem}small,.s{color:#566377}
 .k{background:#fff;border:1px solid #d9e0ea;border-radius:10px;padding:18px 20px}
 input[type=text],input[type=password],select{width:100%;background:#fff;border:1px solid #b6c1d1;border-radius:6px;padding:9px 10px;font:inherit;color:inherit}
 label.p{display:block;margin:12px 0 4px;font-size:.9rem;color:#566377}label.v{display:flex;gap:9px;align-items:baseline;padding:4px 0;cursor:pointer}
@@ -10,7 +18,6 @@ button.d{background:#fff;color:#1763b8;border:1px solid #1763b8}.rad{display:fle
 .bar{height:10px;border-radius:5px;background:#e3e8ef;overflow:hidden;margin:10px 0}.bar i{display:block;height:100%;width:0;background:#1763b8;transition:width .2s}
 .err{color:#b3261e}.ok{color:#0b7a4b;font-weight:600}[hidden]{display:none!important}ul{margin:6px 0 0;padding-left:20px}
 .pod{margin-left:27px}
-.w{max-width:1000px;margin:18px auto 0;display:grid;gap:18px}
 .ed{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px}@media(max-width:760px){.ed{grid-template-columns:1fr}}
 .lst{list-style:none;margin:8px 0 0;padding:0;border:1px solid #d9e0ea;border-radius:8px;max-height:60vh;overflow:auto;background:#fff}
 .lst li{display:flex;align-items:center;gap:8px;padding:5px 8px;border-bottom:1px solid #eef1f5;cursor:pointer;font-size:.95rem}
@@ -21,15 +28,21 @@ button.d{background:#fff;color:#1763b8;border:1px solid #1763b8}.rad{display:fle
 .rad .s2{flex:1;min-width:180px}.bar2{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .var{background:#fff7e0;border:1px solid #f0d58a;border-radius:7px;padding:8px 10px;font-size:.9rem;margin-top:10px}
 #tm{height:440px;background:#1e1e1e;border-radius:8px;padding:6px;margin-top:10px}
-</style></head><body><main>
-<header><h1>CANAL+ a picony</h1><small>pro přijímače s Enigma2 · verze @VERZE@</small></header>
-<section class="k"><h2>1. Připoj se k přijímači</h2>
+</style></head><body><div class="app">
+<nav id="nav"><div class="logo"><b>@NAZEV@</b><small class="s">pro přijímače s Enigma2 · verze @VERZE@</small></div>
+<a data-v="prijimac" class="on">Přijímač</a><a data-v="upravy" class="dis">Fast Scan a picony</a><a data-v="editor" class="dis">Editor kanálů</a><a data-v="terminal" class="dis">Terminál</a><a data-v="program">O programu</a>
+<div id="navbox" class="s">Nepřipojeno</div></nav>
+<div class="obsah">
+<div id="akt" class="var" hidden><span id="akts"></span><button id="aktb" type="button">Aktualizovat</button></div>
+<div data-view="prijimac">
+<section class="k"><h2>Připojení k přijímači</h2>
 <div id="sez" class="s">Hledám přijímače v síti…</div><div class="rad"><button class="d" id="znovu" type="button">Hledat znovu</button></div>
 <label class="p" for="ip">IP adresa přijímače</label><input type="text" id="ip" placeholder="192.168.1.50" autocomplete="off">
 <label class="p" for="heslo">Heslo uživatele root (často je prázdné)</label><input type="password" id="heslo" autocomplete="off">
 <div class="rad"><button id="pri" type="button">Připojit</button><span id="pris"></span></div></section>
-<div id="volby" hidden style="display:grid;gap:18px">
-<section class="k"><h2>2. Co chceš udělat</h2>
+</div>
+<div data-view="upravy" hidden><div id="volby" hidden style="display:grid;gap:18px">
+<section class="k"><h2>Co chceš udělat</h2>
 <div id="fsb" hidden><label class="v"><input type="checkbox" id="fs" checked><span><b>Spustit Fast Scan</b><br><small>Přijímač se na každého poskytovatele asi na 3 minuty uspí a sledování se přeruší. Pak se sám probudí.</small></span></label>
 <div class="pod" id="fsp" style="margin-bottom:12px">
 <label class="p">Poskytovatel (jen družice, které přijímač má) – šipkami pořadí skenování i přehledů v přijímači</label>
@@ -63,11 +76,9 @@ button.d{background:#fff;color:#1763b8;border:1px solid #1763b8}.rad{display:fle
 <div class="rad"><button id="sp" type="button">Spustit</button></div></section>
 <section class="k" id="pr" hidden><div id="kr"></div><div class="bar"><i id="pc"></i></div><ul id="lo"></ul><div id="vy"></div></section>
 <section class="k"><h2>Vrátit zpět</h2><div class="rad" style="margin-top:0"><button class="d" id="z1" type="button">Vrátit názvy Skylink</button><button class="d" id="z2" type="button">Obnovit původní picony</button><button class="d" id="z3" type="button">Vrátit oscam.srvid</button></div><div id="zv" style="margin-top:10px"></div></section>
-</div>
-<p class="s">Picony pocházejí z otevřeného projektu <a href="https://github.com/picons/picons" target="_blank" rel="noopener">picons/picons</a> (licence GPL-3.0). Heslo zůstává jen v tomto programu.</p>
-</main>
-<div class="w" id="dalsi" hidden>
-<section class="k"><h2>Úprava kanálů</h2>
+</div></div>
+<div data-view="editor" class="siroky" hidden>
+<section class="k"><h2>Editor kanálů</h2>
 <div class="bar2"><label class="v"><input type="radio" name="edd" value="tv" checked> Televize</label><label class="v"><input type="radio" name="edd" value="radio"> Rádio</label>
 <select id="edp" class="s2" style="flex:1;min-width:220px"></select></div>
 <div class="bar2" style="margin-top:10px"><button class="d" id="edn" type="button">Nový přehled</button><button class="d" id="edx" type="button">Smazat přehled</button><button class="d" id="edo" type="button">Pořadí přehledů</button><button class="d" id="edz" type="button">Vrátit úpravy</button></div>
@@ -86,10 +97,18 @@ button.d{background:#fff;color:#1763b8;border:1px solid #1763b8}.rad{display:fle
 <div class="rad"><button id="edu" type="button">Uložit do přijímače</button><button class="d" id="edr" type="button">Zahodit změny</button><span id="eds"></span></div>
 <p class="s" style="font-size:.85rem;margin:6px 0 0">Před první změnou po připojení se všechny přehledy zazálohují (drží se jen poslední záloha). „Vrátit úpravy“ vrátí přehledy do stavu před touto první změnou.</p>
 </div></section>
+</div>
+<div data-view="terminal" class="siroky" hidden>
 <section class="k"><h2>Terminál přijímače</h2><p class="s" style="margin:0">Příkazová řádka přijímače jako uživatel root. Pozor, příkazy se provádějí hned a bez potvrzení.</p>
 <div class="rad"><button id="tmo" type="button">Otevřít terminál</button><button class="d" id="tmx" type="button" hidden>Ukončit</button><span id="tms"></span></div>
 <div id="tm" hidden></div></section>
 </div>
+<div data-view="program" hidden>
+<section class="k"><h2>@NAZEV@</h2><p style="margin:0">Verze @VERZE@. Správa přijímače s Enigma2 z jednoho programu: Fast Scan, picony, jména kanálů pro OSCam, editor kanálů a terminál.</p>
+<div class="rad"><button class="d" id="aktz" type="button">Zkontrolovat aktualizace</button><span id="aktzs"></span></div></section>
+<section class="k"><h2>Zdroje a licence</h2><p class="s" style="margin:0">Picony pocházejí z otevřeného projektu <a href="https://github.com/picons/picons" target="_blank" rel="noopener">picons/picons</a> (licence GPL-3.0). Terminál používá xterm.js (MIT), picony s názvem písmo DejaVu. Heslo k přijímači zůstává jen v tomto programu, nikam se neposílá.</p></section>
+</div>
+</div></div>
 <script>
 var T='@TOKEN@',$=function(i){return document.getElementById(i)},tm=null,inf=null;
 function jq(u,o,cb){fetch(u+'?t='+T,o||{}).then(function(r){return r.json()}).then(cb).catch(function(){cb(null)})}
@@ -119,7 +138,7 @@ function nacti(d){inf=d;$('fsb').hidden=!d.fastscan;$('fs').checked=false;fsVolb
  $('volby').hidden=false;ukaz();jq('/styly',null,function(y){if(!y||y.chyba){$('pis').textContent=(y&&y.chyba)||'Nabídka piconů se nenačetla.';return}$('pis').textContent='Vydání z '+y.vydani.slice(0,10)+'. Stáhne se automaticky.';
   var r=$('roz');r.innerHTML='';var w=(d.dirs[0]||{}).sirka||220,h=(d.dirs[0]||{}).vyska||0,cil=null;y.rozliseni.slice().sort(function(a,b){return parseInt(a,10)-parseInt(b,10)||a.localeCompare(b)}).forEach(function(x){var o=document.createElement('option');o.value=x;o.textContent=x.split('-')[0];r.appendChild(o);var p=o.textContent.split('x');if(+p[0]===w&&(!cil||+p[1]===h))cil=o});if(!cil)[].forEach.call(r.options,function(o){if(o.value.indexOf('220x132')===0)cil=o});if(cil)cil.selected=true;
   var a=$('styl'),st=function(){var c=a.value||'light.on.transparent';a.innerHTML='';(y.varianty[r.value]||y.styly).forEach(function(x){var o=document.createElement('option');o.value=x;o.textContent=NS[x]||x;if(x===c)o.selected=true;a.appendChild(o)})};r.onchange=st;st()})}
-$('pri').onclick=function(){var ip=$('ip').value.trim(),s=$('pris');if(!ip){s.className='err';s.textContent='Vyber přijímač nebo zadej IP adresu.';return}s.className='s';s.textContent='Připojuji…';this.disabled=true;var b=this;post('/pripojit',{IP:ip,Heslo:$('heslo').value},function(d){b.disabled=false;if(!d||d.chyba){s.className='err';s.textContent=(d&&d.chyba)||'Program neodpovídá.';return}s.className='ok';s.textContent='Připojeno: '+(d.model||'přijímač')+(d.image?' ('+d.image+')':'');nacti(d);$('dalsi').hidden=false;tmKonec();edPrehledy()})};
+$('pri').onclick=function(){var ip=$('ip').value.trim(),s=$('pris');if(!ip){s.className='err';s.textContent='Vyber přijímač nebo zadej IP adresu.';return}s.className='s';s.textContent='Připojuji…';this.disabled=true;var b=this;post('/pripojit',{IP:ip,Heslo:$('heslo').value},function(d){b.disabled=false;if(!d||d.chyba){s.className='err';s.textContent=(d&&d.chyba)||'Program neodpovídá.';return}s.className='ok';s.textContent='Připojeno: '+(d.model||'přijímač')+(d.image?' ('+d.image+')':'');nacti(d);pripojeno(d,ip);tmKonec();edPrehledy()})};
 $('heslo').onkeydown=$('ip').onkeydown=function(e){if(e.key==='Enter'){e.preventDefault();if(!$('pri').disabled)$('pri').click()}};
 $('na').onchange=$('pi').onchange=$('sr').onchange=$('fs').onchange=ukaz;
 function stav(){jq('/stav',null,function(d){if(!d)return;$('kr').textContent=d.krok||'';$('pc').style.width=(d.pct||0)+'%';var u=$('lo');u.innerHTML='';(d.log||[]).forEach(function(t){var l=document.createElement('li');l.textContent=t;u.appendChild(l)});
@@ -127,5 +146,12 @@ function stav(){jq('/stav',null,function(d){if(!d)return;$('kr').textContent=d.k
 function kon(c,t){var v=$('vy');v.className=c;v.textContent=t;$('sp').disabled=false}
 $('sp').onclick=function(){var v={Srvid:$('sr').checked,OscamDir:oscam(),InstalovatFS:!$('fib').hidden&&$('fi').checked,ProviderFS:$('fip').value,FastScan:!$('fsb').hidden&&$('fs').checked,FS:{Zeme:FSL.filter(function(x){return x.ano}).map(function(x){return x.nazev}),Tuner:$('fstu').value,HD:!$('fshdl').hidden&&$('fshd').checked,Cisla:$('fsci').checked,NazvyFS:$('fsna').checked,Radio:$('fsra').checked},Nazvy:$('na').checked,Cz:$('cz').value.trim(),Sk:$('sk').value.trim(),Picony:$('pi').checked,Rozliseni:$('roz').value,Styl:$('styl').value,Rozsah:$('r2').checked?'moje':'vse',Dir:$('dir').value,Zaloha:$('zal').checked};$('pr').hidden=false;$('vy').textContent='';if(!v.InstalovatFS&&!v.FastScan&&!v.Nazvy&&!v.Picony&&!v.Srvid)return kon('err','Vyber aspoň jednu možnost.');if(v.Srvid&&!v.OscamDir)return kon('err','Zadej složku OSCamu.');if(v.FastScan&&!v.FS.Zeme.length)return kon('err','Pro Fast Scan zaškrtni aspoň jednoho poskytovatele.');if(v.Picony&&(!v.Styl||!v.Rozliseni))return kon('err','Nabídka piconů se ještě nenačetla, chvíli počkej.');$('sp').disabled=true;post('/spustit',v,function(d){if(!d)return kon('err','Program neodpovídá.');if(d.chyba)return kon('err',d.chyba);clearTimeout(tm);stav()})};
 function zpet(co){var s=$('zv');s.className='s';s.textContent='Pracuji…';post('/zpet',{Co:co,Dir:co==='srvid'?oscam():$('dir').value},function(d){if(!d||d.chyba){s.className='err';s.textContent=(d&&d.chyba)||'Program neodpovídá.';return}s.className='ok';s.textContent=d.zprava})}
+function ukazView(v){[].forEach.call(document.querySelectorAll('[data-view]'),function(e){e.hidden=e.getAttribute('data-view')!==v});[].forEach.call(document.querySelectorAll('nav a'),function(a){a.classList.toggle('on',a.getAttribute('data-v')===v)});window.dispatchEvent(new Event('resize'));window.scrollTo(0,0)}
+[].forEach.call(document.querySelectorAll('nav a'),function(a){a.onclick=function(){ukazView(a.getAttribute('data-v'))}});
+function pripojeno(d,ip){[].forEach.call(document.querySelectorAll('nav a.dis'),function(a){a.classList.remove('dis')});$('navbox').textContent=(d.model||'Přijímač')+' · '+ip;ukazView('upravy')}
+function akt(cb,znovu){jq(znovu?'/aktualizace/zjistit':'/aktualizace',null,function(d){var n=d&&d.nova;if(n){$('akts').textContent='Je k dispozici nová verze '+n.verze+(n.poznamka?' – '+n.poznamka:'')+'.';$('akt').hidden=false}cb&&cb(d)})}
+$('aktb').onclick=function(){var b=this;b.disabled=true;$('akts').textContent='Stahuji a ověřuji novou verzi…';post('/aktualizace',{},function(d){if(!d||d.chyba){b.disabled=false;$('akts').textContent=(d&&d.chyba)||'Program neodpovídá.';return}$('akts').textContent=d.zprava;b.hidden=true})};
+$('aktz').onclick=function(){$('aktzs').className='s';$('aktzs').textContent='Zjišťuji…';akt(function(d){$('aktzs').className=d&&!d.chyba?'s':'err';$('aktzs').textContent=!d?'Program neodpovídá.':d.chyba?d.chyba:d.nova?'Nová verze je nahoře na stránce.':'Máš nejnovější verzi.'},1)};
+setTimeout(akt,4000);
 $('z1').onclick=function(){zpet('nazvy')};$('z2').onclick=function(){zpet('picony')};$('z3').onclick=function(){zpet('srvid')};$('znovu').onclick=hledej;hledej();
 </script><script src="/web/editor.js"></script></body></html>

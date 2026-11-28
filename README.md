@@ -1,0 +1,56 @@
+# E2 Studio
+
+Program pro Windows na správu satelitního přijímače s Enigma2 (OpenATV, OpenPLi…) z jednoho místa. Je to jedno `.exe`
+bez instalace. Po spuštění se otevře okno v prohlížeči a program se k přijímači připojí přes SSH jako root.
+
+Dnes umí:
+
+- **Fast Scan**: instalace pluginu, volby jako v menu přijímače, spuštění skenu přes pohotovost (12 poskytovatelů na
+  19,2°E, 23,5°E a 0,8°W), oprava názvů přehledů Skylink → CANAL+
+- **Picony**: aktuální vydání [picons/picons](https://github.com/picons/picons), styly a velikosti, bílé pozadí, jen
+  naladěné kanály, vestavěná loga chybějících kanálů, picony s názvem kanálu, záloha a vrácení
+- **OSCam / NCam**: jména kanálů do `oscam.srvid` / `srvid2`, záloha a vrácení
+- **Editor kanálů**: přehledy TV/rádio, pořadí, přejmenování, přidání z lamedb, oddělovače
+- **Terminál**: SSH s xterm.js přímo v okně programu
+- **Samoaktualizace**: podle `version.json`, ověření SHA256
+
+Navazuje na program *CANAL+ a picony* (`canalplus-picony.exe`, verze do 0.3.3).
+
+## Sestavení
+
+Potřebuje Go 1.22 nebo novější.
+
+```sh
+GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/e2studio.exe .
+go test ./...
+```
+
+## Struktura
+
+| Složka | Obsah |
+|---|---|
+| `main.go`, `info.go` | start, lokální HTTP server (jen 127.0.0.1 s tokenem), informace o přijímači, pořadí úprav |
+| `box/` | spojení s přijímačem: SSH, SFTP, OpenWebif API, hledání v síti |
+| `prubeh/` | průběh a log běžící úpravy |
+| `kanaly/` | čtení lamedb a přehledů |
+| `fastscan/` | Fast Scan a názvy CANAL+ |
+| `picony/` | picony, vestavěná loga (`loga/`, `zdroje/`), písmo pro picony s názvem (`pismo/`) |
+| `softcam/` | oscam.srvid |
+| `editor/` | editor kanálů |
+| `terminal/` | terminál |
+| `aktualizace/` | samoaktualizace programu |
+| `web/` | okno programu (HTML, JS, xterm.js) |
+
+## Proměnné pro zkoušky
+
+- `SAT_ETC=/tmp/e2test`: místo `/etc/enigma2` pracuje se zkušební kopií (nesahá na cron ani softcam)
+- `SAT_KLIC=~/.ssh/id_ed25519`: přihlášení klíčem
+- `SAT_BEZ_OKNA=1`: neotvírat prohlížeč
+- `SAT_AKTUALIZACE=`: prázdná hodnota vypne samoaktualizaci, jiná adresa určí jiný `version.json`
+- `SAT_TEST_IP=…`: `go test ./box` vyzkouší SSH, SFTP a OpenWebif na skutečném přijímači
+
+## Licence
+
+Picony pocházejí z projektu picons/picons (GPL-3.0). Terminál používá xterm.js (MIT, `web/xterm-LICENSE.txt`), písmo
+DejaVu má licenci v `picony/pismo/`. Loga kanálů jsou ochranné známky svých vlastníků. Vestavěná loga slouží jen jako
+dočasná náhrada, dokud je projekt picons/picons nemá.

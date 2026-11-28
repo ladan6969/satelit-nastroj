@@ -17,7 +17,7 @@ import (
 	"strings"
 )
 
-const verze = "0.4.0"
+var verze = "0.4.0" // var kvůli -ldflags -X (zkušební sestavení)
 const nazev = "E2 Studio"
 
 // ── stav přijímače ───────────────────────────────────────────────────────

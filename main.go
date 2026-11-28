@@ -188,6 +188,16 @@ func main() {
 		jsn(w, map[string]any{"zprava": "Nová verze se spouští a otevře se v nové záložce. Tuto záložku můžeš zavřít."})
 		go func() { time.Sleep(time.Second); os.Exit(0) }()
 	})
+	m.HandleFunc("/aktualizace/zjistit", func(w http.ResponseWriter, r *http.Request) {
+		if !smi(w, r) {
+			return
+		}
+		if _, err := aktualizace.Zjisti(verze, box.UA); err != nil {
+			jsn(w, map[string]any{"verze": verze, "chyba": "Nabídku nové verze se nepodařilo zjistit, zkontroluj internet."})
+			return
+		}
+		jsn(w, map[string]any{"verze": verze, "nova": aktualizace.Nalezena()})
+	})
 	editor.Pridej(m, h)
 	terminal.Pridej(m, h)
 	m.HandleFunc("/web/", func(w http.ResponseWriter, r *http.Request) { // skripty a styly – jen soubory z programu
