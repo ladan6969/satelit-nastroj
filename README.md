@@ -18,6 +18,9 @@ Dnes umí:
 - **Archiv CZSK**: instalace podle oficiálního návodu (poslední verze z github.com/archivczsk) a doporučené součásti
   ServiceApp + exteplayer3, SubsSupport, vylepšený exteplayer3 (skyjet18, podle procesoru), curl; restart GUI
 - **Emulátory**: úprava konfigurace OSCamu/NCamu se zálohou původního souboru, log
+- **Image z internetu**: jako Flash Online v přijímači – openATV, OpenPLi, OpenViX, OpenBH, OpenHDF, OpenSPA, TeamBlue
+  podle modelu (seznamy images.mynonpublic.com a OpenATV/FlashImage), výběr slotu, kontrola místa (výzva k vložení
+  USB flashky); přehled multiboot slotů s obsahem hned po připojení, spuštění jiného slotu
 - **Image**: nahrání zálohy image ze ZIPu (z počítače nebo už uloženého v přijímači) přes ofgwrite – kontrola
   modelu a místa, výběr slotu u multibootu a restart do něj, zkouška nanečisto (`ofgwrite -n`)
 - **Čerstvý image**: když root nemá heslo a jde jen telnet, program heslo nastaví přes telnet a připojí se

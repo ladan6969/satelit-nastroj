@@ -3,6 +3,7 @@ package image
 import (
 	"errors"
 	"net/http"
+	"strconv"
 
 	"satelit-nastroj/web"
 )
@@ -80,6 +81,59 @@ func Pridej(m *http.ServeMux, h web.H) {
 			return
 		}
 		h.JSN(w, map[string]any{"zprava": "Přijímač se restartuje do slotu. Spojení se přeruší – po naběhnutí se připoj znovu (jiný image může mít jiné heslo)."})
+	})
+	m.HandleFunc("/img/online/distribuce", func(w http.ResponseWriter, r *http.Request) {
+		if !h.Smi(w, r) {
+			return
+		}
+		p, err := InfoPrijimace()
+		if err != nil {
+			h.Chyba(w, err)
+			return
+		}
+		d, err := SeznamDistribuci(p.Model)
+		if err != nil {
+			h.Chyba(w, err)
+			return
+		}
+		h.JSN(w, map[string]any{"model": p.Model, "distribuce": d})
+	})
+	m.HandleFunc("/img/online/seznam", func(w http.ResponseWriter, r *http.Request) {
+		if !h.Smi(w, r) {
+			return
+		}
+		v, err := SeznamImage(r.URL.Query().Get("dist"))
+		if err != nil {
+			h.Chyba(w, err)
+			return
+		}
+		h.JSN(w, map[string]any{"verze": v})
+	})
+	m.HandleFunc("/img/online/misto", func(w http.ResponseWriter, r *http.Request) {
+		if !h.Smi(w, r) {
+			return
+		}
+		vel, _ := strconv.ParseInt(r.URL.Query().Get("vel"), 10, 64)
+		potreba, disk, disky, err := Misto(vel)
+		if err != nil {
+			h.Chyba(w, err)
+			return
+		}
+		h.JSN(w, map[string]any{"potrebaMB": potreba, "disk": disk, "disky": disky})
+	})
+	m.HandleFunc("/img/online/flash", func(w http.ResponseWriter, r *http.Request) {
+		var q struct {
+			Odkaz string
+			Volby
+		}
+		if !h.Smi(w, r) || r.Method != "POST" || h.Cti(r, &q) != nil {
+			return
+		}
+		if err := FlashOnline(q.Odkaz, q.Volby); err != nil {
+			h.Chyba(w, err)
+			return
+		}
+		h.JSN(w, map[string]any{})
 	})
 	m.HandleFunc("/img/uloha", func(w http.ResponseWriter, r *http.Request) {
 		if h.Smi(w, r) {

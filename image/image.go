@@ -379,7 +379,7 @@ func flash(r *Rozbor, v Volby, p *prubeh.Prubeh) error {
 		}
 	}
 	if disk == "" {
-		return fmt.Errorf("přijímač nemá disk ani USB s %d MB volného místa – image se nemá kam rozbalit", potreba)
+		return fmt.Errorf("V přijímači není kam image rozbalit (potřeba %d MB). Vlož do přijímače USB flashku s aspoň %d MB volného místa a zkus to znovu.", potreba, potreba)
 	}
 	if !pr.Ofgwrite {
 		p.Krok("Instaluji ofgwrite…", 2)
