@@ -142,10 +142,22 @@
       })
     }, 300)
   }
-  function bAkce(co, par) {
+  // průběh hned pod tlačítkem, které akci spustilo (uživatel 28. 11.: „nainstalovat softcam feed – nevidím nikde průběh“)
+  function bAkce(co, par, za) {
     par = par || {}; par.Co = co;
+    var r = $('bpr'), t = za || $('bu');
+    if (t && t.parentNode) { t.parentNode.parentNode.insertBefore(r, t.parentNode.nextSibling); r.hidden = false; setTimeout(function () { r.scrollIntoView({ behavior: 'smooth', block: 'nearest' }) }, 50) }
     $('bpv').textContent = '';
-    post('/bal/akce', par, function (d) { if (!d || d.chyba) { $('bpr').hidden = false; return hlaska($('bpv'), d) } $('bpr').hidden = false; bUloha() })
+    var pokus = 0;
+    var posli = function () {
+      post('/bal/akce', par, function (d) {
+        if (d && d.chyba && /ještě běží/.test(d.chyba) && pokus++ < 90) { // automatické načtení seznamu balíků ještě běží – počkat a pak pokračovat
+          $('bpv').className = 's'; $('bpv').textContent = 'Čekám, až doběhne načítání seznamu balíků, pak pokračuji…'; bUloha(); return setTimeout(posli, 2000)
+        }
+        if (!d || d.chyba) { $('bpr').hidden = false; return hlaska($('bpv'), d) } $('bpr').hidden = false; $('bpv').textContent = ''; bUloha()
+      })
+    };
+    posli()
   }
   function bUloha() {
     clearTimeout(bTm);
@@ -155,18 +167,18 @@
       var u = $('bpl'); u.innerHTML = ''; (d.log || []).forEach(function (t) { u.appendChild(el('li', '', t)) }); u.scrollTop = u.scrollHeight;
       if (d.bezi) { bTm = setTimeout(bUloha, 800); return }
       if (d.chyba) hlaska($('bpv'), d); else if (d.hotovo) hlaska($('bpv'), { zprava: 'Hotovo.' });
-      bStav(); bHledej()
+      window.infoStare = true; bStav(); bHledej()
     })
   }
   function vybraneBal() { return [].map.call($('bl').querySelectorAll('input:checked'), function (c) { return c.value }) }
   $('bq').oninput = bHledej; $('bd').onchange = bHledej;
-  $('bu').onclick = function () { bAkce('update') };
-  $('bg').onclick = function () { if (confirm('Restartovat GUI přijímače? Sledování se asi na minutu přeruší.')) bAkce('gui') };
-  $('bi').onclick = function () { var v = vybraneBal(); if (!v.length) return hlaska($('bpv'), { chyba: 'Zaškrtni balíky.' }); $('bpr').hidden = false; bAkce('instalovat', { Baliky: v }) };
-  $('bo').onclick = function () { var v = vybraneBal(); if (!v.length) return hlaska($('bpv'), { chyba: 'Zaškrtni balíky.' }); if (confirm('Odinstalovat ' + v.join(', ') + '?')) { $('bpr').hidden = false; bAkce('odinstalovat', { Baliky: v }) } };
-  $('bsf').onclick = function () { if (confirm('Nainstalovat softcam feed? Přidá do přijímače zdroj balíků se softcamy (oe-alliance secret feed, github.com/SusanOV/softcamfeed).')) { $('bpr').hidden = false; bAkce('feed') } };
-  $('bsa').onclick = function () { var c = $('bsc').value; if (c) { $('bpr').hidden = false; bAkce('aktivovat', { Cam: c }) } };
-  $('bsr').onclick = function () { $('bpr').hidden = false; bAkce('restart') };
+  $('bu').onclick = function () { bAkce('update', null, this) };
+  $('bg').onclick = function () { if (confirm('Restartovat GUI přijímače? Sledování se asi na minutu přeruší.')) bAkce('gui', null, $('bg')) };
+  $('bi').onclick = function () { var v = vybraneBal(); if (!v.length) return hlaska($('bpv'), { chyba: 'Zaškrtni balíky.' }); $('bpr').hidden = false; bAkce('instalovat', { Baliky: v }, $('bi')) };
+  $('bo').onclick = function () { var v = vybraneBal(); if (!v.length) return hlaska($('bpv'), { chyba: 'Zaškrtni balíky.' }); if (confirm('Odinstalovat ' + v.join(', ') + '?')) { $('bpr').hidden = false; bAkce('odinstalovat', { Baliky: v }, $('bo')) } };
+  $('bsf').onclick = function () { if (confirm('Nainstalovat softcam feed? Přidá do přijímače zdroj balíků se softcamy (oe-alliance secret feed, github.com/SusanOV/softcamfeed).')) { $('bpr').hidden = false; bAkce('feed', null, this) } };
+  $('bsa').onclick = function () { var c = $('bsc').value; if (c) { $('bpr').hidden = false; bAkce('aktivovat', { Cam: c }, this) } };
+  $('bsr').onclick = function () { $('bpr').hidden = false; bAkce('restart', null, this) };
   $('bfn').onclick = function () {
     var f = $('bf').files[0], z = $('bfz'); if (!f) return hlaska(z, { chyba: 'Vyber soubor.' });
     var fd = new FormData(); fd.append('soubor', f); z.className = 's'; z.textContent = 'Nahrávám ' + f.name + '…'; var b = this; b.disabled = true;
@@ -224,6 +236,8 @@
       if (!d || d.chyba) { $('esb').textContent = (d && d.chyba) || 'Program neodpovídá.'; return }
       EMU = d; if (!d.length) { $('esb').textContent = 'Konfigurace OSCamu ani NCamu se v přijímači nenašla.'; return }
       d.forEach(function (x, i) { var o = el('option', '', x.cesta + (x.bezi ? ' (běží)' : '')); o.value = i; s.appendChild(o) });
+      var oc = $('eobc'); oc.innerHTML = ''; d.forEach(function (x) { var o = el('option', '', x.cesta + (x.bezi ? ' (běží)' : '')); o.value = x.cesta; oc.appendChild(o) });
+      var o0 = el('option', '', 'původní místa ze zálohy'); o0.value = ''; oc.appendChild(o0);
       eSoubory()
     })
   }
@@ -242,8 +256,155 @@
   $('eds2').onchange = eSoubory; $('eobn').onclick = eNacti;
   $('eedu').onclick = function () { $('eedz').className = 's'; $('eedz').textContent = 'Ukládám…'; post('/emu/ulozit', { Cesta: EC, Obsah: $('eedt').value }, function (d) { hlaska($('eedz'), d) }) };
   $('eedv').onclick = function () { if (!confirm('Vrátit ' + EC + ' do stavu před první změnou z tohoto programu?')) return; post('/emu/vratit', { Cesta: EC }, function (d) { hlaska($('eedz'), d); if (d && !d.chyba) eOtevri(EC) }) };
-  $('erst').onclick = function () { var z = $('eedz'); $('eedw').hidden = false; z.className = 's'; z.textContent = 'Restartuji softcam…'; post('/bal/akce', { Co: 'restart' }, function (d) { if (!d || d.chyba) return hlaska(z, d); setTimeout(function () { get('/bal/uloha', {}, function (u) { hlaska(z, u && u.chyba ? u : { zprava: 'Softcam je restartovaný.' }) }) }, 3500) }) };
+  $('erst').onclick = function () { $('esrs').click(); $('esrs').scrollIntoView({ behavior: 'smooth', block: 'nearest' }) };
   $('elog').onclick = function () { var x = EMU[+$('eds2').value]; if (!x || !x.log) return; get('/emu/log', { cesta: x.log }, function (d) { var p = $('elogt'); p.hidden = false; p.textContent = !d ? 'Program neodpovídá.' : (d.chyba || d.text || '(log je prázdný)'); p.scrollTop = p.scrollHeight }) };
-  window.otevri_emu = function () { if (!EMU.length) eNacti() };
+  $('ezal').onclick = function (e) {
+    e.preventDefault(); var z = $('eobz'); z.className = 's'; z.textContent = 'Připravuji ZIP…';
+    fetch('/emu/zaloha?t=' + T).then(function (r) {
+      if (!r.ok) return r.text().then(function (t) { throw new Error(t) });
+      var jm = ((r.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/) || [])[1] || 'softcam.zip';
+      return r.blob().then(function (b) { var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = jm; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove() }, 2000); z.className = 'ok'; z.textContent = 'Uloženo do stažených souborů: ' + jm })
+    }).catch(function (x) { z.className = 'err'; z.textContent = (x && x.message ? x.message.trim() : '') || 'Program neodpovídá.' })
+  };
+  $('eobb').onclick = function () {
+    var f = $('eobf').files[0], z = $('eobz'); if (!f) return hlaska(z, { chyba: 'Vyber ZIP se zálohou softcamu.' });
+    var cil = $('eobc').value;
+    if (!confirm('Obnovit nastavení softcamu ze zálohy ' + f.name + ' do ' + (cil || 'původních složek ze zálohy') + '? Soubory se přepíšou (původní zůstanou jako .pred-e2studio) a softcam se restartuje.')) return;
+    var fd = new FormData(); fd.append('soubor', f); z.className = 's'; z.textContent = 'Obnovuji…'; var b = this; b.disabled = true;
+    fetch('/emu/obnovit?t=' + T + '&cil=' + encodeURIComponent(cil), { method: 'POST', body: fd }).then(function (r) { return r.json() }).then(function (d) {
+      b.disabled = false; hlaska(z, d); eNacti(); if (!d || d.chyba) return;
+      z.textContent = d.zprava + ' Restartuji softcam…';
+      post('/bal/akce', { Co: 'restart' }, function (x) { var c = function () { get('/bal/uloha', {}, function (u) { if (u && u.bezi) return setTimeout(c, 1000); z.className = u && u.chyba ? 'err' : 'ok'; z.textContent = d.zprava + ' ' + (u && u.chyba ? 'Restart: ' + u.chyba : 'Softcam je restartovaný.'); esNacti() }) }; c() })
+    }).catch(function () { b.disabled = false; hlaska(z, null) })
+  };
+  $('eeds').onclick = function () { if (!EC || !confirm('Smazat ' + EC + ' z přijímače? Obsah zůstane v záloze .pred-e2studio.')) return; post('/emu/smazat', { Cesta: EC }, function (d) { hlaska($('eedz'), d); if (d && !d.chyba) { $('eedt').value = ''; eNacti() } }) };
+  // ── uvolnění vnitřní paměti: pluginy a picony na disk/USB s odkazem (presun/) ──
+  var PM = null, pmTm = null;
+  function mb(kb) { return kb >= 1048576 ? (kb / 1048576).toFixed(1).replace('.', ',') + ' GB' : Math.round(kb / 1024) + ' MB' }
+  window.pmNacti = function () {
+    get('/pm/stav', {}, function (d) {
+      var s = $('pm'); if (!d || d.chyba) { s.hidden = true; return } PM = d; s.hidden = false;
+      $('pmi').textContent = 'Vnitřní paměť: obsazeno ' + mb(d.obsazKB) + ' z ' + mb(d.flashKB) + ', volno ' + mb(d.volnoKB) + '.';
+      var sel = $('pmd'), c = sel.value; sel.innerHTML = '';
+      d.disky.forEach(function (x) { var o = el('option', '', 'Na ' + x.cesta + ' (' + x.typ + ', volno ' + mb(x.volnoKB) + ')' + (x.linux ? '' : ' – jen picony')); o.value = x.cesta; sel.appendChild(o) });
+      if (c) sel.value = c; if (!sel.value && sel.options.length) sel.selectedIndex = 0;
+      var zadny = !d.disky.length; sel.hidden = zadny; $('pmv').hidden = zadny || !d.polozky.some(function (p) { return !p.kam });
+      if (zadny) { $('pmz').className = 'err'; $('pmz').textContent = 'Není připojený žádný disk ani USB flashka. Vlož flashku (nejlépe naformátovanou v přijímači na ext4) a klikni znovu na Přijímač.' }
+      var u = $('pml'); u.innerHTML = '';
+      if (!d.polozky.length) u.appendChild(el('li', 's', 'Nic k přesunu – žádné větší pluginy ani picony ve vnitřní paměti.'));
+      d.polozky.forEach(function (p) {
+        var li = el('li'); var n = el('span', 'n', p.nazev); n.appendChild(el('span', 'o', (p.druh === 'picony' ? 'picony' : 'plugin') + ' · ' + mb(p.kb)));
+        if (p.kam) n.appendChild(el('span', p.chybi ? 'x' : 'o', p.chybi ? 'disk s ním není připojený!' : '→ ' + p.kam.replace(/\/e2studio-presun\/.*/, '')));
+        li.appendChild(n);
+        var b = el('button', 'd', p.kam ? 'Vrátit do paměti' : 'Přesunout'); b.type = 'button'; b.style.padding = '3px 12px';
+        b.disabled = !p.kam && zadny;
+        b.onclick = function () { pmAkce(p.kam ? 'vratit' : 'presun', p.cesta, p.kam ? 'Vrátit ' + p.nazev + ' zpět do vnitřní paměti?' : 'Přesunout ' + p.nazev + ' (' + mb(p.kb) + ') na ' + $('pmd').value + '?') };
+        li.appendChild(b); u.appendChild(li)
+      })
+    })
+  };
+  function pmAkce(co, cesta, otazka) {
+    if (!confirm(otazka)) return; var z = $('pmz'); z.className = 's'; z.textContent = 'Spouštím…'; $('pmv').disabled = true;
+    post('/pm/akce', { Co: co, Cesta: cesta, Disk: $('pmd').value }, function (d) { if (!d || d.chyba) { $('pmv').disabled = false; return hlaska(z, d) } pmSleduj() })
+  }
+  function pmSleduj() {
+    clearTimeout(pmTm); get('/pm/uloha', {}, function (d) {
+      var z = $('pmz'); if (!d) return;
+      if (d.bezi) { z.className = 's'; z.textContent = d.krok || 'Pracuji…'; pmTm = setTimeout(pmSleduj, 800); return }
+      $('pmv').disabled = false;
+      z.className = d.chyba ? 'err' : 'ok'; z.textContent = d.chyba ? 'Nepovedlo se: ' + d.chyba : (d.log || []).slice(-2).join(' ');
+      if (!d.chyba) $('pmg').hidden = false;
+      pmNacti()
+    })
+  }
+  $('pmv').onclick = function () {
+    var co = (PM && PM.polozky || []).filter(function (p) { return !p.kam }), kb = co.reduce(function (a, p) { return a + p.kb }, 0);
+    pmAkce('presun', '*', 'Přesunout všechny nabízené položky (' + co.length + ', celkem ' + mb(kb) + ') na ' + $('pmd').value + '?\n\nPluginy se z nového místa načtou po restartu GUI.')
+  };
+  $('pmg').onclick = function () { var z = $('pmz'); z.className = 's'; z.textContent = 'Restartuji GUI…'; post('/bal/akce', { Co: 'gui' }, function (d) { hlaska(z, d && d.chyba ? d : { zprava: 'GUI se restartuje, za chvíli bude zpátky.' }); $('pmg').hidden = true }) };
+  // ── tunery a družice (tunery/) ──
+  var TUN = null, REZ = [['nothing', 'Nepoužito'], ['single', 'Jedna družice'], ['toneburst_a_b', 'Toneburst A/B'], ['diseqc_a_b', 'DiSEqC A/B'], ['diseqc_a_b_c_d', 'DiSEqC A/B/C/D'], ['equal', 'Stejné jako tuner…'], ['loopthrough', 'Propojeno s tunerem…']], NVST = { single: 1, toneburst_a_b: 2, diseqc_a_b: 2, diseqc_a_b_c_d: 4, nothing: 0 };
+  function pismeno(n) { return String.fromCharCode(65 + n) }
+  window.tunNacti = function () {
+    get('/tun/stav', {}, function (d) {
+      var s = $('tun'); if (!d || d.chyba || !d.tunery || !d.tunery.length) { s.hidden = true; return } TUN = d; s.hidden = false;
+      var u = $('tunl'); u.innerHTML = ''; var nic = true;
+      d.tunery.forEach(function (t) {
+        var box = el('div'); box.style.cssText = 'border-top:1px solid #e3e8ef;padding:8px 0';
+        var h = el('b', '', 'Tuner ' + pismeno(t.cislo)); box.appendChild(h); box.appendChild(el('span', 's', '  ' + t.nazev));
+        if (!t.upravit) { box.appendChild(el('div', 's', t.proc)); box.style.opacity = '.7'; u.appendChild(box); return }
+        nic = false;
+        var rez = t.rezim === 'nothing' || t.rezim === 'equal' || t.rezim === 'loopthrough' ? t.rezim : t.diseqc, sel = el('select', 's2'); sel.style.cssText = 'margin:6px 0;width:auto;min-width:200px';
+        REZ.forEach(function (r) { var o = el('option', '', r[1]); o.value = r[0]; sel.appendChild(o) }); sel.value = rez;
+        var vst = el('div'); box.appendChild(sel); box.appendChild(vst);
+        var kresli = function () {
+          vst.innerHTML = ''; var n = NVST[sel.value] || 0;
+          if (sel.value === 'equal' || sel.value === 'loopthrough') {
+            var r0 = el('div', ''); r0.style.cssText = 'display:flex;gap:8px;align-items:center;margin:3px 0'; r0.appendChild(el('span', '', sel.value === 'equal' ? 'Stejné jako' : 'Propojeno s'));
+            var sp = el('select', 's2'); sp.style.cssText = 'width:auto'; sp.dataset.spojeno = 1;
+            d.tunery.forEach(function (x) { if (x.cislo !== t.cislo && x.upravit && x.rezim === 'simple') { var o = el('option', '', 'Tuner ' + pismeno(x.cislo)); o.value = x.cislo; sp.appendChild(o) } });
+            if (t.rezim === sel.value) sp.value = t.spojeno; r0.appendChild(sp); vst.appendChild(r0); return
+          }
+          for (var i = 0; i < n; i++) {
+            var r = el('div', ''); r.style.cssText = 'display:flex;gap:8px;align-items:center;margin:3px 0';
+            r.appendChild(el('span', '', n === 1 ? 'Družice' : 'Vstup ' + pismeno(i)));
+            var s2 = el('select', 's2'); s2.style.cssText = 'flex:1;width:auto'; s2.dataset.vstup = i;
+            var o0 = el('option', '', i === 0 ? '– vyber družici –' : '– žádná –'); o0.value = i === 0 ? 0 : 3601; s2.appendChild(o0);
+            d.druzice.forEach(function (x) { var o = el('option', '', x.nazev); o.value = x.poz; s2.appendChild(o) });
+            var v = t.vstupy[i]; s2.value = v && v !== 3601 ? v : (i === 0 ? 0 : 3601); if (!s2.value) s2.value = i === 0 ? 0 : 3601;
+            r.appendChild(s2); vst.appendChild(r)
+          }
+        };
+        sel.onchange = kresli; kresli(); box.dataset.cislo = t.cislo; box.className = 'tunu'; u.appendChild(box)
+      });
+      $('tunb').hidden = nic
+    })
+  };
+  $('tunb').onclick = function () {
+    var z = $('tunz'), zm = [], chyba = '';
+    [].forEach.call(document.querySelectorAll('#tunl .tunu'), function (b) {
+      var c = +b.dataset.cislo, t = TUN.tunery.filter(function (x) { return x.cislo === c })[0], rez = b.querySelector('select').value;
+      var v = [3601, 3601, 3601, 3601]; [].forEach.call(b.querySelectorAll('select[data-vstup]'), function (s) { v[+s.dataset.vstup] = +s.value });
+      var sp = b.querySelector('select[data-spojeno]'), spoj = sp ? +sp.value : 0, propoj = rez === 'equal' || rez === 'loopthrough';
+      if (rez !== 'nothing' && !propoj && !v[0]) chyba = 'Tuner ' + pismeno(c) + ': vyber družici.';
+      if (propoj && !sp.options.length) chyba = 'Tuner ' + pismeno(c) + ': není jiný tuner, se kterým by mohl být spojený.';
+      var puvRez = t.rezim === 'nothing' || t.rezim === 'equal' || t.rezim === 'loopthrough' ? t.rezim : t.diseqc, n = NVST[rez] || 0, zmena = rez !== puvRez || (propoj && spoj !== t.spojeno);
+      for (var i = 0; i < n; i++) if ((t.vstupy[i] || 3601) !== v[i]) zmena = true;
+      if (zmena) zm.push({ Cislo: c, Rezim: rez === 'nothing' || propoj ? rez : 'simple', Diseqc: rez === 'nothing' || propoj ? '' : rez, Vstupy: v, Spojeno: spoj })
+    });
+    if (chyba) return hlaska(z, { chyba: chyba });
+    if (!zm.length) return hlaska(z, { zprava: 'Nic se nezměnilo.' });
+    if (!confirm('Uložit nastavení tunerů (' + zm.map(function (x) { return pismeno(x.Cislo) }).join(', ') + ')? GUI se na chvíli restartuje a sledování se přeruší.')) return;
+    z.className = 's'; z.textContent = 'Ukládám, GUI se restartuje (do 2 minut)…'; var b = this; b.disabled = true;
+    post('/tun/ulozit', { Zmeny: zm }, function (d) { b.disabled = false; hlaska(z, d); window.infoStare = true; if (d && !d.chyba) tunNacti() })
+  };
+  // ── stav softcamu (běží? čtečky z webif OSCamu) ──
+  function doba(s) { s = Math.max(0, s || 0); var d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return d ? d + ' d ' + h + ' h' : h ? h + ' h ' + m + ' min' : m + ' min' }
+  function esNacti() {
+    var s = $('ess'); s.className = 's'; s.textContent = 'Zjišťuji…';
+    get('/emu/stav', {}, function (d) {
+      var c = $('esc'); c.innerHTML = '';
+      if (!d || d.chyba) { s.className = 'err'; s.textContent = (d && d.chyba) || 'Program neodpovídá.'; return }
+      if (!d.procesy.length) { s.className = 'err'; s.textContent = 'Žádný softcam neběží' + (d.aktivni && d.aktivni !== 'None' ? ' (v přijímači je zvolený ' + d.aktivni + ') – zkus ho restartovat.' : ' – vyber ho v sekci Pluginy a softcamy.'); return }
+      var t = 'Běží: ' + d.procesy.map(function (p) { return p.nazev + ' (' + doba(p.bezi) + ')' }).join(', ');
+      if (d.verze) t += ' · verze ' + d.verze;
+      if (d.aktivni && d.aktivni !== 'None') t += ' · v přijímači zvolený: ' + d.aktivni;
+      s.className = 'ok'; s.textContent = t;
+      if (d.webif) { c.appendChild(el('div', 's', 'Podrobnosti nejsou: ' + d.webif + '.')); return }
+      var ok = d.ctecky.filter(function (x) { return /CONNECTED|^OK|CARDOK/i.test(x.stav) }).length;
+      c.appendChild(el('div', '', 'Čtečky a servery: připojeno ' + ok + ' z ' + d.ctecky.length + (d.klienti.length ? ' · klientů ' + d.klienti.length : '')));
+      var tb = el('table'); tb.style.cssText = 'width:100%;border-collapse:collapse;font-size:.88rem;margin-top:6px';
+      var hl = el('tr'); ['Název', 'Protokol', 'Stav', 'Kanál', 'ECM'].forEach(function (x) { var th = el('th', '', x); th.style.cssText = 'text-align:left;padding:3px 6px;border-bottom:1px solid #d9e0ea'; hl.appendChild(th) }); tb.appendChild(hl);
+      d.ctecky.forEach(function (x) {
+        var tr = el('tr'), barva = /CONNECTED|^OK|CARDOK/i.test(x.stav) ? '#1b7f3b' : /ERROR|OFF|NEEDINIT|DISABLED/i.test(x.stav) ? '#b3261e' : '#7a8696';
+        [x.nazev, x.protokol, x.stav || '?', x.kanal, x.ecm ? x.ecm + ' ms' : ''].forEach(function (v, i) { var td = el('td', '', v); td.style.cssText = 'padding:3px 6px;border-bottom:1px solid #eef1f5' + (i === 2 ? ';font-weight:600;color:' + barva : ''); tr.appendChild(td) });
+        tb.appendChild(tr)
+      });
+      c.appendChild(tb)
+    })
+  }
+  $('esob').onclick = esNacti;
+  $('esrs').onclick = function () { var z = $('esz'); z.className = 's'; z.textContent = 'Restartuji softcam…'; post('/bal/akce', { Co: 'restart' }, function (d) { if (!d || d.chyba) return hlaska(z, d); var c = function () { get('/bal/uloha', {}, function (u) { if (u && u.bezi) return setTimeout(c, 1000); hlaska(z, u && u.chyba ? u : { zprava: (u && u.log && u.log.slice(-1)[0]) || 'Softcam je restartovaný.' }); esNacti() }) }; c() }) };
+  window.otevri_emu = function () { esNacti(); if (!EMU.length) eNacti() };
   window.spravaReset = function () { feedOveren = false; fsHotovo = false; EMU = []; $('eedw').hidden = true; $('elogt').hidden = true };
 })();

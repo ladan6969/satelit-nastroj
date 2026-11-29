@@ -17,7 +17,7 @@ import (
 	"strings"
 )
 
-var verze = "0.9.0" // var kvůli -ldflags -X (zkušební sestavení)
+var verze = "0.11.8" // var kvůli -ldflags -X (zkušební sestavení)
 const nazev = "E2 Studio"
 
 // ── stav přijímače ───────────────────────────────────────────────────────
@@ -28,11 +28,22 @@ echo "image=$(grep -h '^distro\|^creator' /etc/image-version 2>/dev/null | head 
 [ -f ` + e + `/userbouquet.SkylinkCzechRepublic.tv ] && echo "cz=1"
 [ -f ` + e + `/userbouquet.SkylinkSlovakRepublic.tv ] && echo "sk=1"
 [ -x ` + fastscan.Skript + ` ] && echo "nazvy=1"
-for d in /media/hdd/picon /media/usb/picon /media/mmc/picon /usr/share/enigma2/picon /picon; do
- [ -d "$d" ] || continue
- n=$(ls -1 "$d" | wc -l); f=$(df -k "$d" | tail -1 | awk '{print $(NF-2)}'); z=$(ls -1 "$d".zaloha-*.tar.gz 2>/dev/null | wc -l)
- v=$(ls -1 "$d" | grep -m1 png); r=$(dd if="$d/$v" bs=1 skip=16 count=8 2>/dev/null | od -An -tu1 | tr -s ' ')
- echo "dir=$d|$n|$f|$z|$r"
+# složky piconů: existující + běžná místa, kde je Enigma hledá (i když ještě nejsou – uživatel 28. 11.: bez disku nešlo
+# vybrat, kam picony dát); poslední pole 1 = složka zatím není, vytvoří se
+K="/media/hdd/picon /media/usb/picon /media/mmc/picon"
+for mp in $(awk '$1 ~ /^\/dev\// && $2 ~ /^\/media\// {print $2}' /proc/mounts); do K="$K $mp/picon"; done
+K="$K /usr/share/enigma2/picon /picon"; B=" "
+for d in $K; do
+ c=$(readlink -f "$d" 2>/dev/null); [ -n "$c" ] || c=$d; case "$B" in *" $c "*) continue;; esac; B="$B$c "
+ if [ -d "$d" ]; then
+  n=$(ls -1 "$d" | wc -l); f=$(df -k "$d" | tail -1 | awk '{print $(NF-2)}'); z=$(ls -1 "$d".zaloha-*.tar.gz 2>/dev/null | wc -l)
+  v=$(ls -1 "$d" | grep -m1 png); r=$(hexdump -s 16 -n 8 -e '8/1 "%u "' "$d/$v" 2>/dev/null || dd if="$d/$v" bs=1 skip=16 count=8 2>/dev/null | od -An -tu1 | tr -s ' ')
+  echo "dir=$d|$n|$f|$z|$r|0"
+ else
+  [ "$d" = /picon ] && continue; p=${d%/picon}; [ -d "$p" ] || continue
+  case "$d" in /media/*) grep -q " $p " /proc/mounts || continue;; esac
+  echo "dir=$d|0|$(df -k "$p" | tail -1 | awk '{print $(NF-2)}')|0||1"
+ fi
 done
 [ -d /media/hdd ] && echo "hdd=1"
 for p in /proc/[0-9]*; do
@@ -96,7 +107,7 @@ if [ -d $B ] && ! grep -qiE "^config.(misc.fastscan|plugins.FastScan).auto=false
 				c, _ = strconv.Atoi(b[7])
 				h = a*256 + c
 			}
-			dirs = append(dirs, map[string]any{"cesta": p[0], "pocet": n, "volnoMB": fr / 1024, "zaloh": z, "sirka": w, "vyska": h})
+			dirs = append(dirs, map[string]any{"cesta": p[0], "pocet": n, "volnoMB": fr / 1024, "zaloh": z, "sirka": w, "vyska": h, "nova": len(p) > 5 && p[5] == "1"})
 		}
 	}
 	m["dirs"] = dirs

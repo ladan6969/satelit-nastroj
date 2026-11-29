@@ -17,10 +17,12 @@ import (
 	"satelit-nastroj/fastscan"
 	"satelit-nastroj/image"
 	"satelit-nastroj/picony"
+	"satelit-nastroj/presun"
 	"satelit-nastroj/prubeh"
 	"satelit-nastroj/softcam"
 	"satelit-nastroj/soubory"
 	"satelit-nastroj/terminal"
+	"satelit-nastroj/tunery"
 	"satelit-nastroj/web"
 	"strings"
 	"time"
@@ -127,6 +129,41 @@ func main() {
 		}
 		pripojeno(w, h)
 	})
+	m.HandleFunc("/pomocnik", func(w http.ResponseWriter, r *http.Request) {
+		if !smi(w, r) {
+			return
+		}
+		if r.Method == "POST" {
+			var q struct{ Co string }
+			if cti(r, &q) != nil {
+				w.WriteHeader(400)
+				return
+			}
+			var err error
+			if q.Co == "odebrat" {
+				err = box.OdinstalujPomocnika()
+			} else {
+				err = box.InstalujPomocnika()
+			}
+			if err != nil {
+				h.Chyba(w, err)
+				return
+			}
+		}
+		bezi, v := box.Pomocnik()
+		jsn(w, map[string]any{"bezi": bezi, "verze": v, "aktualni": box.PomocnikVerze, "nainstalovany": box.PomocnikNainstalovany()})
+	})
+	m.HandleFunc("/heslo/zmena", func(w http.ResponseWriter, r *http.Request) {
+		var q struct{ Stare, Nove string }
+		if !smi(w, r) || r.Method != "POST" || cti(r, &q) != nil {
+			return
+		}
+		if err := box.ZmenHeslo(q.Stare, q.Nove); err != nil {
+			h.Chyba(w, err)
+			return
+		}
+		jsn(w, map[string]any{"zprava": "Heslo root je změněné a ověřené přihlášením. Program už používá nové heslo."})
+	})
 	m.HandleFunc("/heslo", func(w http.ResponseWriter, r *http.Request) {
 		if !smi(w, r) || r.Method != "POST" {
 			return
@@ -168,6 +205,17 @@ func main() {
 			return
 		}
 		jsn(w, n)
+	})
+	m.HandleFunc("/picony/kontrola", func(w http.ResponseWriter, r *http.Request) {
+		if !smi(w, r) {
+			return
+		}
+		k, err := picony.Kontrola()
+		if err != nil {
+			h.Chyba(w, err)
+			return
+		}
+		jsn(w, k)
 	})
 	m.HandleFunc("/stav", func(w http.ResponseWriter, r *http.Request) {
 		if smi(w, r) {
@@ -254,6 +302,8 @@ func main() {
 	terminal.Pridej(m, h)
 	soubory.Pridej(m, h)
 	balicky.Pridej(m, h)
+	presun.Pridej(m, h)
+	tunery.Pridej(m, h)
 	image.Pridej(m, h)
 	m.HandleFunc("/web/", func(w http.ResponseWriter, r *http.Request) { // skripty a styly – jen soubory z programu
 		jm := strings.TrimPrefix(r.URL.Path, "/web/")

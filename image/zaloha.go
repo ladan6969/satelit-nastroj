@@ -37,16 +37,18 @@ func enigmaInfo() map[string]string {
 
 var reBezpecne = regexp.MustCompile(`^[A-Za-z0-9._/+-]{1,100}$`)
 
-// ZalohaStart spustí zálohu zvoleného slotu (0 = přijímač bez multibootu / běžící systém).
-func ZalohaStart(slot int) error {
+// ZalohaStart spustí zálohu zvoleného slotu (0 = přijímač bez multibootu / běžící systém). naPC: přijímač data jen
+// posílá a ZIP vzniká v počítači (Stažené soubory) – bez disku/USB v přijímači (uživatel 28. 11.: „proč když chci
+// zálohovat img do pc nepoužije pc na odkládání a chce flashku“).
+func ZalohaStart(slot int, naPC bool) error {
 	if !Uloha.Zacni() {
 		return errors.New("jiná práce s image už běží")
 	}
-	go func() { Uloha.Konec(zaloha(slot, Uloha)) }()
+	go func() { Uloha.Konec(zaloha(slot, naPC, Uloha)) }()
 	return nil
 }
 
-func zaloha(slot int, p *prubeh.Prubeh) error {
+func zaloha(slot int, naPC bool, p *prubeh.Prubeh) error {
 	p.Krok("Zjišťuji údaje o přijímači…", 1)
 	ei := enigmaInfo()
 	imagedir, kfile, rfile := ei["imagedir"], ei["kernelfile"], ei["rootfile"]
@@ -99,6 +101,11 @@ echo "k=$k"; echo "r=$(grep -o 'root=[^ ]*' $f | head -1 | cut -d= -f2-)"; echo 
 		bezi = sl.Aktualni
 		popis = fmt.Sprintf("slot %d (%s)", slot, sl.Image)
 	}
+	if bezi {
+		// běžící slot je připojený jako / i u multibootu s podsložkami (rootsubdir=linuxrootfs1) – bind mount / už je
+		// obsah té podsložky, podsložka se nepřidává (chyba 28. 11.: „cd: /tmp/e2s-zaloha-root/linuxrootfs1: No such file“)
+		subdir = ""
+	}
 	if !reBezpecne.MatchString(kdev) || (rootdev != "" && !reBezpecne.MatchString(rootdev)) || (subdir != "" && !reBezpecne.MatchString(subdir)) {
 		return errors.New("oddíly slotu se nepodařilo zjistit")
 	}
@@ -111,6 +118,15 @@ echo "k=$k"; echo "r=$(grep -o 'root=[^ ]*' $f | head -1 | cut -d= -f2-)"; echo 
 	if velMB <= 0 {
 		velMB = 800
 	}
+	distro := ei["distro"]
+	if distro == "" {
+		distro = "image"
+	}
+	jmeno := fmt.Sprintf("%s-%s-%s-backup-%s_usb.zip", distro, ei["imageversion"], ei["machinebuild"], time.Now().Format("20060102_1504"))
+	jmeno = strings.ReplaceAll(jmeno, "--", "-")
+	if naPC {
+		return zalohaPC(zdrojZalohy{imagedir, kfile, rfile, kdev, rootdev, subdir, jmeno, bezi, velMB}, popis, p)
+	}
 	potreba := velMB*17/10 + 100
 	disk := ""
 	for _, d := range pr.Disky {
@@ -119,14 +135,8 @@ echo "k=$k"; echo "r=$(grep -o 'root=[^ ]*' $f | head -1 | cut -d= -f2-)"; echo 
 		}
 	}
 	if disk == "" {
-		return fmt.Errorf("V přijímači není kam zálohu uložit (potřeba asi %d MB). Vlož do přijímače USB flashku s aspoň %d MB volného místa a zkus to znovu.", potreba, potreba)
+		return fmt.Errorf("V přijímači není kam zálohu uložit (potřeba asi %d MB). Zvol „Do počítače“, nebo vlož do přijímače USB flashku s aspoň %d MB volného místa.", potreba, potreba)
 	}
-	distro := ei["distro"]
-	if distro == "" {
-		distro = "image"
-	}
-	jmeno := fmt.Sprintf("%s-%s-%s-backup-%s_usb.zip", distro, ei["imageversion"], ei["machinebuild"], time.Now().Format("20060102_1504"))
-	jmeno = strings.ReplaceAll(jmeno, "--", "-")
 	pz := bezi
 	skript := zalohaSh(disk, imagedir, kfile, rfile, kdev, rootdev, subdir, jmeno, pz, velMB)
 	if err := box.ZapisSoubor(zalohaSkript, skript); err != nil {
@@ -163,11 +173,14 @@ echo "k=$k"; echo "r=$(grep -o 'root=[^ ]*' $f | head -1 | cut -d= -f2-)"; echo 
 	return errors.New("záloha neskončila ani za 3 hodiny – zkontroluj přijímač")
 }
 
+// tarVyjimky: stejné jako openATV ImageBackup
+const tarVyjimky = `--exclude ./boot/kernel.img --exclude ./var/nmbd --exclude ./.resizerootfs --exclude ./.resize-rootfs --exclude ./.resize-linuxrootfs --exclude ./.resize-userdata --exclude ./var/lib/samba/private/msg.sock --exclude './var/lib/samba/msg.sock/*' --exclude ./run/avahi-daemon/socket --exclude ./run/chrony/chronyd.sock --exclude ./run/udev/control`
+
 // zalohaSh: skript zálohy pro přijímač (busybox sh). Stav: řádky KROK <pct> <text>, nakonec HOTOVO <zip> / CHYBA <text>.
 func zalohaSh(disk, imagedir, kfile, rfile, kdev, rootdev, subdir, jmeno string, bezi bool, velMB int64) string {
 	pripoj := `mount --bind / "$M" || chyba "běžící systém nejde připojit"`
 	if !bezi {
-		pripoj = `t=$(blkid "` + rootdev + `" 2>/dev/null | grep -o ' TYPE="[^"]*"' | cut -d'"' -f2); mount ${t:+-t $t} -o ro "` + rootdev + `" "$M" || chyba "oddíl slotu nejde připojit"`
+		pripoj = `t=$(blkid "` + rootdev + `" 2>/dev/null | grep -o ' TYPE="[^"]*"' | cut -d'"' -f2); { mount ${t:+-t $t} -o ro "` + rootdev + `" "$M" 2>/dev/null || mount ${t:+-t $t} "` + rootdev + `" "$M"; } || chyba "oddíl slotu nejde připojit"`
 	}
 	return `#!/bin/sh
 # Záloha image – E2 Studio (jako Software → Záloha image v openATV)
@@ -182,7 +195,7 @@ dd if="` + kdev + `" of="$I/` + kfile + `" bs=1M 2>/dev/null || chyba "kernel ne
 krok 6 "Připojuji systém…"
 mkdir -p "$M"; ` + pripoj + `
 krok 8 "Balím systém (tar)…"
-( cd "$M/` + subdir + `" && tar -cf "$W/rootfs.tar" --exclude ./boot/kernel.img --exclude ./var/nmbd --exclude ./.resizerootfs --exclude ./.resize-rootfs --exclude ./.resize-linuxrootfs --exclude ./.resize-userdata --exclude ./var/lib/samba/private/msg.sock --exclude './var/lib/samba/msg.sock/*' --exclude ./run/avahi-daemon/socket --exclude ./run/chrony/chronyd.sock --exclude ./run/udev/control . ) &
+( cd "$M/` + subdir + `" && tar -cf "$W/rootfs.tar" ` + tarVyjimky + ` . ) &
 P=$!; while kill -0 $P 2>/dev/null; do s=$(du -m "$W/rootfs.tar" 2>/dev/null | cut -f1); krok $(( 8 + 30 * ${s:-0} / ` + strconv.FormatInt(velMB+1, 10) + ` )) "Balím systém (tar)… ${s:-0} / asi ` + strconv.FormatInt(velMB, 10) + ` MB"; sleep 3; done
 wait $P; e=$?; [ $e -le 1 ] || chyba "tar skončil chybou $e"
 umount "$M" 2>/dev/null; rmdir "$M" 2>/dev/null
@@ -201,7 +214,7 @@ echo "HOTOVO $Z" >> "$S"
 `
 }
 
-var reZaloha = regexp.MustCompile(`^/media/[A-Za-z0-9_.+-]+/images/[A-Za-z0-9_.+-]+\.zip$`)
+var reZaloha = regexp.MustCompile(`^/media/[A-Za-z0-9_.+-]+/(images/)?[A-Za-z0-9_.+-]+\.zip$`)
 
 // SmazZip smaže ZIP s image v přijímači (/media/*/images).
 func SmazZip(cesta string) error {

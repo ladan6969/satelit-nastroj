@@ -38,9 +38,10 @@ type Volby struct {
 
 // ── nabídka piconů z GitHubu ─────────────────────────────────────────────
 type asset struct {
-	Name string `json:"name"`
-	URL  string `json:"browser_download_url"`
-	Size int64  `json:"size"`
+	Name      string `json:"name"`
+	URL       string `json:"browser_download_url"`
+	Size      int64  `json:"size"`
+	hostovany bool   // z ladan.cz – stahuje se podepsaným odkazem
 }
 
 var reAsset = regexp.MustCompile(`^enigma2-plugin-picons-srp-full\.([0-9]+x[0-9]+-[0-9]+x[0-9]+)\.(.+?)_(.+)_all\.ipk$`)
@@ -49,6 +50,9 @@ var reAsset = regexp.MustCompile(`^enigma2-plugin-picons-srp-full\.([0-9]+x[0-9]
 var hostovaneURL = "https://ladan.cz/picony/index.json"
 
 func hostovane() (string, []asset) {
+	if klicPodpisu() == nil { // sestavení bez klíče: velikosti z ladan.cz by nešly stáhnout
+		return "", nil
+	}
 	q, _ := http.NewRequest("GET", hostovaneURL, nil)
 	q.Header.Set("User-Agent", box.UA)
 	r, err := (&http.Client{Timeout: 15 * time.Second}).Do(q)
@@ -65,6 +69,9 @@ func hostovane() (string, []asset) {
 	}
 	if json.NewDecoder(r.Body).Decode(&d) != nil {
 		return "", nil
+	}
+	for i := range d.Assets {
+		d.Assets[i].hostovany = true
 	}
 	return d.Vydani, d.Assets
 }
@@ -112,7 +119,14 @@ func stahni(a asset, p *prubeh.Prubeh) (string, error) {
 		return "", err
 	}
 	defer f.Close()
-	q, _ := http.NewRequest("GET", a.URL, nil)
+	u := a.URL
+	if a.hostovany {
+		if u = podepsany(a.Name, time.Now()); u == "" {
+			os.Remove(f.Name())
+			return "", errors.New("tato velikost piconů jde stáhnout jen oficiální verzí programu z ladan.cz")
+		}
+	}
+	q, _ := http.NewRequest("GET", u, nil)
 	q.Header.Set("User-Agent", box.UA)
 	r, err := (&http.Client{Timeout: 15 * time.Minute}).Do(q)
 	if err != nil {
@@ -120,6 +134,14 @@ func stahni(a asset, p *prubeh.Prubeh) (string, error) {
 		return "", errors.New("stahování piconů selhalo, zkontroluj internet")
 	}
 	defer r.Body.Close()
+	if r.StatusCode == 403 && a.hostovany {
+		os.Remove(f.Name())
+		return "", errors.New("ladan.cz stažení odmítl – zkontroluj, že máš v počítači správný čas, a aktualizuj program (Program → Zkontrolovat aktualizace)")
+	}
+	if r.StatusCode == 429 {
+		os.Remove(f.Name())
+		return "", errors.New("z této adresy se dnes stahovalo moc piconů, zkus to zítra")
+	}
 	if r.StatusCode != 200 {
 		os.Remove(f.Name())
 		return "", fmt.Errorf("stahování piconů selhalo (chyba %d)", r.StatusCode)
@@ -529,6 +551,10 @@ tar czf "$d.zaloha-$(date +%Y%m%d-%H%M).tar.gz" -C "$par" "$(basename "$d")" && 
 	if z > 0 {
 		p.Zapis(fmt.Sprintf("Odklizeno %d starých piconů, které nové zakrývaly (jsou ve složce %s.zastinene, Vrátit zpět je vrátí).", z, v.Dir))
 	}
+	if n := obnovVlastni(v.Dir); n > 0 {
+		p.Zapis(fmt.Sprintf("Vlastní picony z editoru kanálů (%d) zůstaly beze změny.", n))
+	}
+	zapisStav(v, a.Name) // pro upozornění na novější vydání po připojení
 	return nil
 }
 

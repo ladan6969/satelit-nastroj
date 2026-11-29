@@ -7,7 +7,6 @@ package image
 // JSON: {"verze": {"soubor.zip": {"link", "name", "size", "date"}}}. Stahuje počítač, do přijímače jde jen kernel+rootfs.
 
 import (
-	"archive/zip"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -169,18 +168,18 @@ func stariVerze(v string) int {
 }
 
 // Misto: odhad místa pro image (zip ≈ kernel + rootfs) a disk, kam se vejde; "" = nikam → vložit flashku
-func Misto(vel int64) (potrebaMB int64, disk string, disky []Disk, err error) {
+// slot: cílový slot multibootu – do neběžícího jde image i bez místa přímo z počítače (disk = "primo")
+func Misto(vel int64, slot int) (potrebaMB int64, disk string, disky []Disk, ramMB int64, err error) {
 	p, err := InfoPrijimace()
 	if err != nil {
-		return 0, "", nil, err
+		return 0, "", nil, 0, err
 	}
 	potrebaMB = vel/1048576 + 150
-	for _, d := range p.Disky {
-		if d.VolnoMB >= potrebaMB && disk == "" {
-			disk = d.Cesta
-		}
+	disk = p.KamRozbalit(potrebaMB, "")
+	if (disk == "" || disk == Pamet) && muzePrimo(nil, p, slot) {
+		disk = "primo"
 	}
-	return potrebaMB, disk, p.Disky, nil
+	return potrebaMB, disk, p.Disky, p.RamMB, nil
 }
 
 // FlashOnline stáhne image do počítače a nahraje ho jako ZIP z počítače (kontrola modelu, místa, slot, ofgwrite).
@@ -192,7 +191,10 @@ func FlashOnline(odkaz string, v Volby) error {
 		return errors.New("vyber image ze seznamu")
 	}
 	if f.Vel > 0 {
-		potreba, disk, _, err := Misto(f.Vel)
+		potreba, disk, _, _, err := Misto(f.Vel, v.Slot)
+		if (disk == Pamet || disk == "primo") && v.Obnovit {
+			return errors.New("obnova nastavení po nahrání potřebuje disk nebo USB flashku se zálohou – vlož flashku, nebo nahraj image bez obnovy")
+		}
 		if err != nil {
 			return err
 		}
@@ -223,65 +225,141 @@ func (c *citacStahovani) Read(b []byte) (int, error) {
 		if c.cel > 0 {
 			pct = int(30 * c.n / c.cel)
 		}
-		c.p.Krok(fmt.Sprintf("Stahuji image do počítače… %d / %d MB", c.n>>20, c.cel>>20), pct)
+		c.p.Krok(fmt.Sprintf("Stahuji image… %d / %d MB", c.n>>20, c.cel>>20), pct)
 	}
 	return n, err
 }
 
+// flashOnline (uživatel 28. 11.: „pokud dám jednou stáhnout online na flash, tak ji to nebude mazat – pokud se to stáhne
+// do satelitu na interní, tak smazat“): s flashkou/diskem v přijímači se celý ZIP stáhne do /media/…/images a zůstane
+// tam (příště se nestahuje, vidí ho i Flash Online přijímače); bez disku dočasně přes počítač a po nahrání pryč.
 func flashOnline(f OnlineSoubor, v Volby, p *prubeh.Prubeh) error {
-	defer Uklid() // stažený ZIP v počítači po dokončení smazat (zabírá stovky MB)
-	p.Krok("Stahuji "+f.Nazev+"…", 0)
-	q, _ := http.NewRequest("GET", f.Odkaz, nil)
-	q.Header.Set("User-Agent", box.UA)
-	r, err := (&http.Client{Timeout: 60 * time.Minute}).Do(q)
-	if err != nil {
-		return errors.New("image nejde stáhnout, zkontroluj internet v počítači")
-	}
-	defer r.Body.Close()
-	if r.StatusCode != 200 {
-		return fmt.Errorf("stahování image skončilo chybou %d", r.StatusCode)
-	}
-	cel := r.ContentLength
-	if cel <= 0 {
-		cel = f.Vel
-	}
-	t, err := os.CreateTemp("", "e2studio-image-*.zip")
+	jm := zipJmeno(f.Odkaz)
+	ro, err := naDiskPrijimace(f, jm, p)
 	if err != nil {
 		return err
 	}
-	_, err = io.Copy(t, &citacStahovani{r: r.Body, cel: cel, p: p})
-	t.Close()
-	if err != nil {
-		os.Remove(t.Name())
-		return errors.New("stahování image se přerušilo")
-	}
-	mu.Lock()
-	if pcZip != "" {
-		os.Remove(pcZip)
-	}
-	pcZip = t.Name()
-	mu.Unlock()
-	p.Zapis(fmt.Sprintf("Staženo %s (%d MB).", f.Nazev, cel>>20))
-	z, err := zip.OpenReader(t.Name())
-	if err != nil {
-		return errors.New("stažený soubor není platný ZIP")
-	}
-	var pol []Soubor
-	for _, x := range z.File {
-		pol = append(pol, Soubor{Jmeno: x.Name, Vel: int64(x.UncompressedSize64)})
-	}
-	z.Close()
-	ro, err := rozeber(pol)
-	if err != nil {
-		return err
-	}
-	ro.Zdroj, ro.Zip, ro.Nazev = "pc", t.Name(), path.Base(f.Nazev)
-	if _, err := dokonci(ro); err != nil {
-		return err
+	if ro == nil { // bez disku: dočasně do počítače, do přijímače jen kernel a rootfs, pak smazat
+		defer Uklid()
+		t, err := stahni(f, p, func() (io.WriteCloser, string, error) {
+			t, err := os.CreateTemp("", "e2studio-image-*.zip")
+			if err != nil {
+				return nil, "", err
+			}
+			return t, t.Name(), nil
+		})
+		if err != nil {
+			return err
+		}
+		mu.Lock()
+		if pcZip != "" {
+			os.Remove(pcZip)
+		}
+		pcZip = t
+		mu.Unlock()
+		if ro, err = rozeberPC(t, jm); err != nil {
+			return err
+		}
 	}
 	if !ro.ModelSedi {
 		// seznam je pro model přijímače – název ZIPu a složka ale mohou mít jiné značení (např. factory image)
 		p.Zapis("Upozornění: " + ro.ModelText + " Image je ze seznamu pro tento model, pokračuji.")
 	}
 	return flash(ro, v, p)
+}
+
+var reZipJmeno = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,150}\.zip$`)
+
+// zipJmeno: jméno ZIPu podle odkazu (poslední část cesty)
+func zipJmeno(odkaz string) string {
+	if u, err := url.Parse(odkaz); err == nil {
+		if j := path.Base(u.Path); reZipJmeno.MatchString(j) {
+			return j
+		}
+	}
+	return "image-" + fmt.Sprint(time.Now().Unix()) + ".zip"
+}
+
+// stahni: image z internetu do zapisovače (soubor v počítači nebo rovnou do přijímače přes SFTP)
+func stahni(f OnlineSoubor, p *prubeh.Prubeh, otevri func() (io.WriteCloser, string, error)) (string, error) {
+	p.Krok("Stahuji "+f.Nazev+"…", 0)
+	q, _ := http.NewRequest("GET", f.Odkaz, nil)
+	q.Header.Set("User-Agent", box.UA)
+	r, err := (&http.Client{Timeout: 60 * time.Minute}).Do(q)
+	if err != nil {
+		return "", errors.New("image nejde stáhnout, zkontroluj internet v počítači")
+	}
+	defer r.Body.Close()
+	if r.StatusCode != 200 {
+		return "", fmt.Errorf("stahování image skončilo chybou %d", r.StatusCode)
+	}
+	cel := r.ContentLength
+	if cel <= 0 {
+		cel = f.Vel
+	}
+	w, jm, err := otevri()
+	if err != nil {
+		return "", err
+	}
+	_, err = io.Copy(w, &citacStahovani{r: r.Body, cel: cel, p: p})
+	if e := w.Close(); err == nil {
+		err = e
+	}
+	if err != nil {
+		return jm, errors.New("stahování image se přerušilo")
+	}
+	p.Zapis(fmt.Sprintf("Staženo %s (%d MB).", f.Nazev, cel>>20))
+	return jm, nil
+}
+
+// naDiskPrijimace: s flashkou/diskem (místo na ZIP i rozbalení) stáhne ZIP rovnou do /media/…/images – nebo použije
+// ten, který tam už je; nil = disk není
+func naDiskPrijimace(f OnlineSoubor, jm string, p *prubeh.Prubeh) (*Rozbor, error) {
+	pr, err := InfoPrijimace()
+	if err != nil {
+		return nil, err
+	}
+	for _, z := range pr.Zipy { // už stažený dřív (stejné jméno i velikost)
+		if path.Base(z.Jmeno) == jm && (f.Vel == 0 || z.Vel == f.Vel) {
+			p.Zapis("Image už je v přijímači: " + z.Jmeno + " – nestahuji ho znovu.")
+			return RozeberBox(z.Jmeno)
+		}
+	}
+	vel := f.Vel
+	if vel <= 0 {
+		vel = 1 << 30
+	}
+	potreba := 2*(vel>>20) + 150 // ZIP + rozbalený kernel a rootfs
+	disk := ""
+	for _, d := range pr.Disky {
+		if d.VolnoMB >= potreba && (disk == "" || d.Cesta == "/media/hdd") {
+			disk = d.Cesta
+		}
+	}
+	if disk == "" {
+		return nil, nil
+	}
+	cil := disk + "/images/" + jm
+	if o, _ := box.Prikaz(`mkdir -p "` + disk + `/images" && echo OK`); !strings.Contains(o, "OK") {
+		return nil, errors.New("na " + disk + " nejde vytvořit složka images")
+	}
+	c, err := box.SFTP()
+	if err != nil {
+		return nil, err
+	}
+	if _, err := stahni(f, p, func() (io.WriteCloser, string, error) {
+		w, err := c.Create(cil + ".e2s-part")
+		if err != nil {
+			return nil, "", errors.New("ZIP nejde zapsat na " + disk + ": " + err.Error())
+		}
+		return w, cil, nil
+	}); err != nil {
+		box.Prikaz(`rm -f "` + cil + `.e2s-part"`)
+		return nil, err
+	}
+	if o, _ := box.Prikaz(`mv -f "` + cil + `.e2s-part" "` + cil + `" && echo OK`); !strings.Contains(o, "OK") {
+		return nil, errors.New("ZIP nejde uložit do přijímače")
+	}
+	p.Zapis("ZIP zůstává v přijímači: " + cil + " (příště se nestahuje, vidí ho i Flash Online přijímače).")
+	return RozeberBox(cil)
 }

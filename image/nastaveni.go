@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"satelit-nastroj/box"
 	"satelit-nastroj/prubeh"
@@ -57,15 +58,19 @@ func zalohaSlozka() (distro, model string, err error) {
 }
 
 // NastaveniZaloha vytvoří zálohu nastavení a pluginů (na disk, kde už záloha je, jinak /media/hdd, jinak jiný disk/USB).
-func NastaveniZaloha() error {
+// naPC: záloha vznikne v /tmp přijímače (pár MB), stáhne se do počítače a okno ji uloží, kam uživatel zvolí – bez disku
+// (uživatel 28. 11.: „V přijímači není kam zálohu uložit… proč to neuloží do pc? když zálohuji potřebuji výběr kam“).
+func NastaveniZaloha(naPC bool) error {
 	if !Uloha.Zacni() {
 		return errors.New("jiná práce s image už běží")
 	}
-	go func() { Uloha.Konec(nastaveniZaloha(Uloha)) }()
+	go func() { Uloha.Konec(nastaveniZaloha(naPC, Uloha)) }()
 	return nil
 }
 
-func nastaveniZaloha(p *prubeh.Prubeh) error {
+const nastTmp = "/tmp/e2s-nastaveni"
+
+func nastaveniZaloha(naPC bool, p *prubeh.Prubeh) error {
 	p.Krok("Zjišťuji údaje o přijímači…", 5)
 	distro, model, err := zalohaSlozka()
 	if err != nil {
@@ -81,10 +86,14 @@ func nastaveniZaloha(p *prubeh.Prubeh) error {
 			disk = d.Cesta
 		}
 	}
-	if disk == "" {
-		return errors.New("V přijímači není kam zálohu uložit. Vlož do přijímače USB flashku a zkus to znovu.")
+	if disk == "" && !naPC {
+		return errors.New("V přijímači není disk ani USB flashka – zvol „Do počítače“.")
 	}
 	b := disk + "/backup_" + distro + "_" + model
+	if naPC {
+		b = nastTmp
+		box.Prikaz("rm -rf " + nastTmp)
+	}
 	var cesty []string
 	for _, c := range zalohaCesty {
 		cesty = append(cesty, c)
@@ -126,6 +135,17 @@ rm -f /tmp/e2s-tar.err`)
 	pl, kb := "?", "?"
 	if len(f) >= 3 {
 		pl, kb = f[1], f[2]
+	}
+	if naPC {
+		p.Krok("Stahuji zálohu do počítače…", 80)
+		jm := fmt.Sprintf("enigma2settingsbackup-%s_%s-%s.tar.gz", distro, model, time.Now().Format("20060102_1504"))
+		err := stahniDoPC(nastTmp+"/enigma2settingsbackup.tar.gz", jm)
+		box.Prikaz("rm -rf " + nastTmp)
+		if err != nil {
+			return err
+		}
+		p.Zapis(fmt.Sprintf("Záloha nastavení je hotová (%s kB, doinstalovaných balíků %s). Obnovíš ji tlačítkem „Obnovit ze souboru v počítači“, nebo ji nahraj na disk přijímače, aby ji po novém image našel sám.", kb, pl))
+		return nil
 	}
 	p.Zapis(fmt.Sprintf("Záloha nastavení je hotová: %s/enigma2settingsbackup.tar.gz (%s kB, doinstalovaných balíků %s). Po nahrání nového image ji přijímač najde.", b, kb, pl))
 	return nil
@@ -211,6 +231,32 @@ mv -f "$B/enigma2settingsbackup.tar.gz.e2s-part" "$B/enigma2settingsbackup.tar.g
 	return "Záloha je uložená v " + b + " jako aktuální.", nil
 }
 
+const obnovaTmp = "/tmp/e2s-obnova-enigma2settingsbackup.tar.gz"
+
+// ObnovZPC: záloha nastavení z počítače do /tmp přijímače a hned obnova (bez disku)
+func ObnovZPC(r io.Reader, pluginy bool) error {
+	c, err := box.SFTP()
+	if err != nil {
+		return err
+	}
+	hl := make([]byte, 2)
+	if n, _ := io.ReadFull(r, hl); n < 2 || hl[0] != 0x1f || hl[1] != 0x8b {
+		return errors.New("soubor není záloha nastavení (enigma2settingsbackup.tar.gz)")
+	}
+	f, err := c.Create(obnovaTmp)
+	if err != nil {
+		return errors.New("zálohu nejde nahrát do přijímače: " + err.Error())
+	}
+	f.Write(hl)
+	_, err = io.Copy(f, io.LimitReader(r, 200<<20))
+	f.Close()
+	if err != nil {
+		c.Remove(obnovaTmp)
+		return errors.New("přenos zálohy se přerušil")
+	}
+	return ObnovNastaveni(obnovaTmp, pluginy)
+}
+
 // SmazNastaveni smaže zálohu nastavení.
 func SmazNastaveni(cesta string) error {
 	if !reNast.MatchString(cesta) || strings.Contains(cesta, "..") {
@@ -225,10 +271,10 @@ func SmazNastaveni(cesta string) error {
 // ObnovNastaveni: obnova do běžícího systému jako FastRestore – zastavit GUI, rozbalit (bez blacklistu), práva,
 // uživatelé, případně doinstalovat pluginy, restart přijímače.
 func ObnovNastaveni(cesta string, pluginy bool) error {
-	if !reNast.MatchString(cesta) || strings.Contains(cesta, "..") {
+	if cesta != obnovaTmp && (!reNast.MatchString(cesta) || strings.Contains(cesta, "..")) {
 		return errors.New("neplatná cesta")
 	}
-	if strings.Contains(box.API("/web/timerlist"), "<e2state>2") {
+	if box.Nahrava() {
 		return errors.New("přijímač právě nahrává, obnov nastavení až po skončení nahrávání")
 	}
 	if !Uloha.Zacni() {
@@ -249,7 +295,7 @@ RS=$(python3 - <<'PY' 2>/dev/null
 ` + pyScf + `print(S.MANDATORY_RIGHTS)
 PY
 )
-init 4; sleep 4
+` + box.ZastavGUI + `
 tar -C / -xzf "$Z" $BL 2>/dev/null; [ -n "$RS" ] && eval "$RS" >/dev/null 2>&1
 python3 - <<'PY' >/dev/null 2>&1
 ` + pyScf + `S.restoreUserDB()
@@ -265,7 +311,7 @@ echo HOTOVO; wc -w < /tmp/installed-list.txt 2>/dev/null`)
 	p.Zapis("Nastavení je obnovené.")
 	if pluginy {
 		p.Krok("Doinstalovávám pluginy ze zálohy (opkg)…", 50)
-		o, _ := box.Prikaz(`opkg update >/dev/null 2>&1
+		o, _ := box.Prikaz(box.CekejNaOpkg + `opkg update >/dev/null 2>&1
 for f in $(cat /tmp/installed-list.txt 2>/dev/null); do case "$f" in *-feed-*) opkg --force-overwrite install "$f" >/dev/null 2>&1;; esac; done; opkg update >/dev/null 2>&1
 P=""; for f in $(cat /tmp/installed-list.txt 2>/dev/null); do case "$f" in *-feed-*) ;; *) P="$P $f";; esac; done
 [ -n "$P" ] && opkg --force-overwrite install $P 2>&1 | tail -n 5; echo KONEC`)

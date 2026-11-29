@@ -49,6 +49,8 @@ type Rozbor struct {
 	ModelSedi bool     `json:"modelSedi"`
 	ModelText string   `json:"modelText"`
 	Slozky    []string `json:"slozky,omitempty"` // víc modelů v jednom ZIPu
+	MistoOK   bool     `json:"mistoOK"`          // je kam rozbalit (disk/USB nebo RAM)
+	MistoText string   `json:"mistoText"`
 	soubory   []string
 }
 
@@ -102,14 +104,37 @@ func rozeber(polozky []Soubor) (*Rozbor, error) {
 // ── přijímač: model, sloty, místo ────────────────────────────────────────
 
 type Prijimac struct {
-	Model    string   `json:"model"`  // machinemake / box_type (gbue4k)
-	Znacka   string   `json:"znacka"` // brandoem (gigablue)
-	Multi    bool     `json:"multi"`  // multiboot
-	Sloty    []Slot   `json:"sloty"`
-	Disky    []Disk   `json:"disky"`
-	Ofgwrite bool     `json:"ofgwrite"`
-	Zipy     []Soubor `json:"zipy"` // ZIPy už v přijímači
+	Model       string    `json:"model"`  // machinemake / box_type (gbue4k)
+	Znacka      string    `json:"znacka"` // brandoem (gigablue)
+	Multi       bool      `json:"multi"`  // multiboot
+	Sloty       []Slot    `json:"sloty"`
+	Disky       []Disk    `json:"disky"`
+	Ofgwrite    bool      `json:"ofgwrite"`
+	Zipy        []Soubor  `json:"zipy"` // ZIPy už v přijímači
+	Nepripojene []NepDisk `json:"nepripojene"`
+	RamMB       int64     `json:"ramMB"`   // volno v /tmp (RAM) – náhradní místo, když není disk ani USB
+	FlashMB     int64     `json:"flashMB"` // volno ve vnitřní paměti (/) – jen pro přehled, image se tam rozbalit nedá (přepisuje se)
 }
+
+// Pamet: náhradní místo pro rozbalení image v RAM. ofgwrite při zápisu přesouvá /var/volatile (/tmp) do nového
+// kořene („Move mountpoint of image files“), takže image z /tmp zapsat umí – i do běžícího systému bez multibootu.
+const Pamet = "/tmp"
+
+// KamRozbalit: disk/USB s místem (přednost má disk, kde už ZIP leží), jinak /tmp, když se vejde do RAM; "" = nikam
+func (p *Prijimac) KamRozbalit(potrebaMB int64, zip string) string {
+	disk := ""
+	for _, d := range p.Disky {
+		if d.VolnoMB >= potrebaMB && (disk == "" || zip != "" && strings.HasPrefix(zip, d.Cesta+"/")) {
+			disk = d.Cesta
+		}
+	}
+	if disk == "" && p.RamMB >= potrebaMB+rezervaRAM {
+		disk = Pamet
+	}
+	return disk
+}
+
+const rezervaRAM = 120 // MB, které musí v RAM zůstat pro přijímač a ofgwrite
 
 type Slot struct {
 	Cislo     int    `json:"cislo"`
@@ -122,6 +147,14 @@ type Slot struct {
 type Disk struct {
 	Cesta   string `json:"cesta"`
 	VolnoMB int64  `json:"volnoMB"`
+	Typ     string `json:"typ,omitempty"` // ext4, vfat, fuseblk (NTFS přes ntfs-3g)…
+}
+
+// NepDisk: zasunutá flashka / disk, který přijímač nepřipojil (nejčastěji NTFS nebo exFAT bez ovladače)
+type NepDisk struct {
+	Dev string `json:"dev"`
+	Typ string `json:"typ"`
+	MB  int64  `json:"mb"`
 }
 
 const infoSkript = `grep -hE '^(machinemake|box_type|brandoem)=' /etc/image-version 2>/dev/null
@@ -135,8 +168,11 @@ for f in /boot/STARTUP_[0-9]*; do [ -f "$f" ] || continue; n=${f##*_}; case "$n"
  if [ $akt = 1 ]; then iv=/etc/image-version
  else
   mp=$(grep "^$r " /proc/mounts | head -1 | cut -d' ' -f2)
+  # sloty v podsložkách jednoho oddílu (rootsubdir=linuxrootfsN): oddíl připojený jako / ukazuje jen podsložku běžícího
+  # slotu – jiný slot je vidět jen po samostatném připojení (28. 11.: slot 1 se ukazoval prázdný, když běžel slot 2)
+  [ -n "$sd" ] && [ "$mp" = / ] && mp=""
   t=$(blkid "$r" 2>/dev/null | grep -o ' TYPE="[^"]*"' | cut -d'"' -f2)
-  if [ -z "$mp" ] && [ -b "$r" ] && [ -n "$t" ]; then mkdir -p /tmp/e2s-slot && mount -t "$t" -o ro "$r" /tmp/e2s-slot 2>/dev/null && mp=/tmp/e2s-slot && odp=1; fi
+  if [ -z "$mp" ] && [ -b "$r" ] && [ -n "$t" ]; then mkdir -p /tmp/e2s-slot && { mount -t "$t" -o ro "$r" /tmp/e2s-slot 2>/dev/null || mount -t "$t" "$r" /tmp/e2s-slot 2>/dev/null; } && mp=/tmp/e2s-slot && odp=1; fi
   [ -n "$mp" ] && iv="$mp/$sd/etc/image-version"
  fi
  o=
@@ -146,10 +182,19 @@ for f in /boot/STARTUP_[0-9]*; do [ -f "$f" ] || continue; n=${f##*_}; case "$n"
  echo "slot=$n|$akt|$k $r${sd:+ $sd}|$o"
 done
 rmdir /tmp/e2s-slot 2>/dev/null
-for d in /media/hdd /media/usb /media/mmc /media/sdcard /media/usb2; do
- mountpoint -q "$d" 2>/dev/null || continue
- echo "disk=$d|$(df -k "$d" | tail -1 | awk '{print $(NF-2)}')"
- for z in "$d"/images/*.zip "$d"/*.zip; do [ -f "$z" ] && echo "zip=$z|$(stat -c %s "$z")"; done
+# disky: všechno skutečné (/dev/…) připojené pod /media, s typem souborového systému; nep= zasunuté, ale nepřipojené
+# (uživatel 28. 11.: „nejde nahrát img, protože nevidí flashku“ – flashka NTFS, image ji nepřipojil)
+for d in $(awk '$1 ~ /^\/dev\// && $2 ~ /^\/media\// && $2 !~ /^\/media\/autofs/ {print $2}' /proc/mounts | sort -u); do
+ echo "disk=$d|$(df -k "$d" | tail -1 | awk '{print $(NF-2)}')|$(awk -v m="$d" '$2==m {print $3; exit}' /proc/mounts)"
+ for z in "$d"/images/*.zip; do [ -f "$z" ] && echo "zip=$z|$(stat -c %s "$z")"; done
+ # ZIP v kořeni disku jen když je to image (kernel/rootfs uvnitř) – ne doplňky Kodi apod. (uživatel 28. 11.)
+ for z in "$d"/*.zip; do [ -f "$z" ] && unzip -l "$z" 2>/dev/null | grep -qE '(rootfs[^/ ]*[.](tar|bin|ubi|ext4)|kernel[^/ ]*[.]bin|kernel_auto[.]bin|root_cfe_auto|uImage)' && echo "zip=$z|$(stat -c %s "$z")"; done
+done
+echo "flash=$(df -k / 2>/dev/null | tail -1 | awk '{print $(NF-2)}')"
+echo "ram=$(df -k /tmp 2>/dev/null | tail -1 | awk '{print $(NF-2)}')|$(awk '/^MemAvailable:/{print $2}' /proc/meminfo)"
+for b in /sys/block/sd*; do [ -e "$b" ] || continue; c=$(ls -d $b/sd* 2>/dev/null); [ -n "$c" ] || c=$b
+ for x in $c; do v=/dev/${x##*/}; grep -q "^$v " /proc/mounts && continue
+  t=$(blkid "$v" 2>/dev/null | grep -o ' TYPE="[^"]*"' | cut -d'"' -f2); echo "nep=$v|$t|$(( $(cat $x/size) / 2048 ))"; done
 done
 true`
 
@@ -158,7 +203,7 @@ func InfoPrijimace() (*Prijimac, error) {
 	if err != nil && o == "" {
 		return nil, errors.New("přijímač neodpovídá")
 	}
-	p := &Prijimac{Sloty: []Slot{}, Disky: []Disk{}, Zipy: []Soubor{}}
+	p := &Prijimac{Sloty: []Slot{}, Disky: []Disk{}, Zipy: []Soubor{}, Nepripojene: []NepDisk{}}
 	host := ""
 	for _, r := range strings.Split(o, "\n") {
 		k, v, ok := strings.Cut(strings.TrimSpace(r), "=")
@@ -189,10 +234,33 @@ func InfoPrijimace() (*Prijimac, error) {
 				p.Sloty = append(p.Sloty, sl)
 			}
 		case "disk":
+			x := strings.SplitN(v, "|", 3)
+			if len(x) >= 2 {
+				kb, _ := strconv.ParseInt(x[1], 10, 64)
+				d := Disk{Cesta: x[0], VolnoMB: kb / 1024}
+				if len(x) == 3 {
+					d.Typ = x[2]
+				}
+				p.Disky = append(p.Disky, d)
+			}
+		case "nep":
+			x := strings.SplitN(v, "|", 3)
+			if len(x) == 3 {
+				mb, _ := strconv.ParseInt(x[2], 10, 64)
+				p.Nepripojene = append(p.Nepripojene, NepDisk{Dev: x[0], Typ: x[1], MB: mb})
+			}
+		case "flash":
+			kb, _ := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
+			p.FlashMB = kb / 1024
+		case "ram":
 			x := strings.SplitN(v, "|", 2)
 			if len(x) == 2 {
-				kb, _ := strconv.ParseInt(x[1], 10, 64)
-				p.Disky = append(p.Disky, Disk{Cesta: x[0], VolnoMB: kb / 1024})
+				a, _ := strconv.ParseInt(strings.TrimSpace(x[0]), 10, 64)
+				b, _ := strconv.ParseInt(strings.TrimSpace(x[1]), 10, 64)
+				if b > 0 && b < a {
+					a = b
+				}
+				p.RamMB = a / 1024
 			}
 		case "zip":
 			x := strings.SplitN(v, "|", 2)
@@ -254,7 +322,12 @@ func UlozZip(jmeno string, r io.Reader) (*Rozbor, error) {
 	}
 	pcZip = f.Name()
 	mu.Unlock()
-	z, err := zip.OpenReader(f.Name())
+	return rozeberPC(f.Name(), jmeno)
+}
+
+// rozeberPC: rozbor ZIPu uloženého v počítači
+func rozeberPC(cesta, jmeno string) (*Rozbor, error) {
+	z, err := zip.OpenReader(cesta)
 	if err != nil {
 		return nil, errors.New("soubor není platný ZIP")
 	}
@@ -267,7 +340,7 @@ func UlozZip(jmeno string, r io.Reader) (*Rozbor, error) {
 	if err != nil {
 		return nil, err
 	}
-	r2.Zdroj, r2.Zip, r2.Nazev = "pc", f.Name(), path.Base(strings.ReplaceAll(jmeno, `\`, "/"))
+	r2.Zdroj, r2.Zip, r2.Nazev = "pc", cesta, path.Base(strings.ReplaceAll(jmeno, `\`, "/"))
 	for _, x := range z.File {
 		if x.Name == path.Join(r2.Slozka, "imageversion") {
 			if rc, err := x.Open(); err == nil {
@@ -286,10 +359,57 @@ func dokonci(r *Rozbor) (*Rozbor, error) {
 		return nil, err
 	}
 	r.ModelSedi, r.ModelText = modelSedi(r, p)
+	r.MistoOK, r.MistoText = mistoPro(r, p)
 	mu.Lock()
 	posledni = r
 	mu.Unlock()
 	return r, nil
+}
+
+// potrebaPro: místo v MB na rozbalení kernelu a rootfs (stejný výpočet kontroluje flash)
+func potrebaPro(r *Rozbor) int64 { return r.Velikost/1048576 + 100 }
+
+// mistoPro: upozornění na místo hned po načtení ZIPu (ne až při nahrávání)
+func mistoPro(r *Rozbor, p *Prijimac) (bool, string) {
+	potreba := potrebaPro(r)
+	zipBox := ""
+	if r.Zdroj == "box" {
+		zipBox = r.Zip
+	}
+	kam := p.KamRozbalit(potreba, zipBox)
+	if kam == "" && r.Zdroj == "pc" && strings.HasSuffix(r.Rootfs, ".tar.bz2") && p.Multi {
+		return true, "Disk ani flashka nejsou potřeba: do slotu, který neběží, se image nahraje přímo z počítače. Do běžícího slotu by byla potřeba flashka."
+	}
+	switch kam {
+	case "":
+		return false, fmt.Sprintf("V přijímači není místo: na rozbalení je potřeba asi %d MB, %s a v RAM je volno jen %d MB (vnitřní paměť použít nejde, nový image ji celou přepíše). Vlož do přijímače USB flashku s aspoň %d MB volného místa a klikni na Zkontrolovat místo znovu.", potreba, popisDisku(p.Disky), p.RamMB, potreba)
+	case Pamet:
+		return true, fmt.Sprintf("Disk ani USB flashka není, image se rozbalí do paměti přijímače (potřeba asi %d MB, volno %d MB). Obnova nastavení po nahrání bez flashky nejde.", potreba, p.RamMB)
+	default:
+		return true, fmt.Sprintf("Místo je: image se rozbalí na %s (potřeba asi %d MB).", kam, potreba)
+	}
+}
+
+func popisDisku(d []Disk) string {
+	if len(d) == 0 {
+		return "disk ani USB není připojený"
+	}
+	s := []string{}
+	for _, x := range d {
+		s = append(s, fmt.Sprintf("%s %d MB", x.Cesta, x.VolnoMB))
+	}
+	return "na disku je volno jen " + strings.Join(s, ", ")
+}
+
+// ZnovuMisto: nová kontrola místa pro naposledy načtený ZIP (po vložení flashky)
+func ZnovuMisto() (*Rozbor, error) {
+	mu.Lock()
+	r := posledni
+	mu.Unlock()
+	if r == nil {
+		return nil, errors.New("nejdřív načti ZIP s image")
+	}
+	return dokonci(r)
 }
 
 // ── ZIP už v přijímači ───────────────────────────────────────────────────
@@ -357,7 +477,7 @@ func flash(r *Rozbor, v Volby, p *prubeh.Prubeh) error {
 	if err != nil {
 		return err
 	}
-	if strings.Contains(box.API("/web/timerlist"), "<e2state>2") {
+	if box.Nahrava() {
 		return errors.New("přijímač právě nahrává, image nahraj až po skončení nahrávání")
 	}
 	aktualni := !pr.Multi
@@ -373,19 +493,43 @@ func flash(r *Rozbor, v Volby, p *prubeh.Prubeh) error {
 		}
 	}
 	// disk s místem (rootfs se rozbaluje mimo flash; ofgwrite čte z disku)
-	potreba := r.Velikost/1048576 + 100
-	disk := ""
-	for _, d := range pr.Disky {
-		if d.VolnoMB >= potreba && (disk == "" || r.Zdroj == "box" && strings.HasPrefix(r.Zip, d.Cesta+"/")) {
-			disk = d.Cesta
+	potreba := potrebaPro(r)
+	zipBox := ""
+	if r.Zdroj == "box" {
+		zipBox = r.Zip
+	}
+	disk := pr.KamRozbalit(potreba, zipBox)
+	if (disk == "" || disk == Pamet) && muzePrimo(r, pr, v.Slot) {
+		// bez disku/flashky: do slotu, který neběží, rovnou z počítače (primo.go)
+		if v.Obnovit {
+			return errors.New("obnova nastavení po nahrání potřebuje disk nebo USB flashku se zálohou – vlož flashku, nebo nahraj image bez obnovy")
 		}
+		if err := flashPrimo(r, v, p); err != nil || v.Nanecisto {
+			return err
+		}
+		box.Prikaz("rm -f /media/*/images/config/settings /media/*/images/config/plugins /media/*/images/config/noplugins")
+		if v.Restart {
+			if err := prepniSlot(v.Slot); err != nil {
+				return err
+			}
+			p.Zapis("Přijímač se restartuje do nového image. Spojení se teď přeruší – po naběhnutí se připoj znovu (nový image může mít jiné heslo nebo jen telnet).")
+		} else {
+			p.Zapis("Do nového image přepneš v přijímači v menu multibootu (nebo tady tlačítkem Spustit u slotu).")
+		}
+		return nil
 	}
 	if disk == "" {
-		return fmt.Errorf("V přijímači není kam image rozbalit (potřeba %d MB). Vlož do přijímače USB flashku s aspoň %d MB volného místa a zkus to znovu.", potreba, potreba)
+		return fmt.Errorf("V přijímači není kam image rozbalit (potřeba %d MB, v paměti volno %d MB). Vlož do přijímače USB flashku s aspoň %d MB volného místa a zkus to znovu.", potreba, pr.RamMB, potreba)
+	}
+	if disk == Pamet {
+		if v.Obnovit {
+			return errors.New("obnova nastavení po nahrání potřebuje disk nebo USB flashku se zálohou – vlož flashku, zálohuj nastavení a zkus to znovu (nebo nahraj image bez obnovy)")
+		}
+		p.Zapis(fmt.Sprintf("Disk ani USB není – image rozbalím do paměti přijímače (%s, volno %d MB).", Pamet, pr.RamMB))
 	}
 	if !pr.Ofgwrite {
 		p.Krok("Instaluji ofgwrite…", 2)
-		if o, err := box.Prikaz("opkg update >/dev/null 2>&1; opkg install ofgwrite 2>&1"); err != nil {
+		if o, err := box.Prikaz(box.CekejNaOpkg + "opkg update >/dev/null 2>&1; opkg install ofgwrite 2>&1"); err != nil {
 			return errors.New("ofgwrite se nepodařilo nainstalovat: " + box.Zkrat(o))
 		}
 	}
@@ -443,7 +587,9 @@ func flash(r *Rozbor, v Volby, p *prubeh.Prubeh) error {
 		}
 		p.Zapis(fmt.Sprintf("Image je ve slotu %d.", v.Slot))
 		if v.Restart {
-			box.Prikaz(fmt.Sprintf("cp /boot/STARTUP_%d /boot/STARTUP && sync && (sleep 2; reboot) >/dev/null 2>&1 </dev/null &", v.Slot))
+			if err := prepniSlot(v.Slot); err != nil {
+				return err
+			}
 			p.Zapis("Přijímač se restartuje do nového image. Spojení se teď přeruší – po naběhnutí se připoj znovu (nový image může mít jiné heslo nebo jen telnet).")
 		} else {
 			p.Zapis("Do nového image přepneš v přijímači v menu multibootu (nebo tady znovu s volbou restartu).")
@@ -531,6 +677,11 @@ func Uklid() {
 
 // UklidStare smaže dočasné ZIPy po minulém běhu programu (okno se zavřelo dřív, než se uklidily).
 func UklidStare() {
+	if s, _ := filepath.Glob(filepath.Join(os.TempDir(), "e2studio-zaloha-*")); len(s) > 0 {
+		for _, f := range s {
+			os.Remove(f)
+		}
+	}
 	if s, _ := filepath.Glob(filepath.Join(os.TempDir(), "e2studio-image-*.zip")); len(s) > 0 {
 		for _, f := range s {
 			os.Remove(f)
@@ -557,12 +708,24 @@ func SpustSlot(n int) error {
 		return errors.New("tento slot už běží")
 	case sl.Image == "":
 		return errors.New("slot je prázdný – nejdřív do něj nahraj image")
-	case strings.Contains(box.API("/web/timerlist"), "<e2state>2"):
+	case box.Nahrava():
 		return errors.New("přijímač právě nahrává, restartuj až po skončení nahrávání")
 	}
-	o, _ := box.Prikaz(fmt.Sprintf("cp /boot/STARTUP_%d /boot/STARTUP && sync && echo OK && (sleep 2; reboot) >/dev/null 2>&1 </dev/null &", n))
-	if !strings.Contains(o, "OK") {
-		return errors.New("přepnutí slotu se nepovedlo: " + box.Zkrat(o))
+	return prepniSlot(n)
+}
+
+// prepniSlot: /boot/STARTUP = STARTUP_<n>, ověřit, teprve pak restart (28. 11.: dřív běžel celý řetězec i s „echo OK“
+// na pozadí → prázdná odpověď, „přepnutí slotu se nepovedlo“ a přijímač se nerestartoval)
+func prepniSlot(n int) error {
+	o, _ := box.Prikaz(fmt.Sprintf(`f=/boot/STARTUP_%d; [ -f $f ] || { echo CHYBI; exit 0; }
+grep -q " /boot " /proc/mounts && mount -o remount,rw /boot 2>/dev/null
+cp $f /boot/STARTUP 2>&1 && sync && cmp -s $f /boot/STARTUP && echo E2S_OK`, n))
+	switch {
+	case strings.Contains(o, "CHYBI"):
+		return fmt.Errorf("přijímač nemá /boot/STARTUP_%d", n)
+	case !strings.Contains(o, "E2S_OK"):
+		return errors.New("přepnutí slotu se nepovedlo – /boot/STARTUP nejde přepsat: " + box.Zkrat(o))
 	}
+	box.Prikaz("(sleep 2; reboot) >/dev/null 2>&1 </dev/null &")
 	return nil
 }

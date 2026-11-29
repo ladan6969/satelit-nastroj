@@ -1,0 +1,4 @@
+# E2 Studio: jména kanálů pro OSCam jen přes picony/stahnout.php s podpisem z programu (ostatní soubory beze změny)
+<Files "oscam.srvid">
+Require all denied
+</Files>

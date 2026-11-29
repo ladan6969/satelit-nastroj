@@ -22,6 +22,8 @@ func simP(t *testing.T, standby, zmena, nahrava, probudit bool) ([]string, *prub
 	Spani = func(time.Duration) {}
 	box.Prikaz = func(c string) (string, error) {
 		switch {
+		case strings.Contains(c, "/web/about"):
+			return "<e2about></e2about>", nil
 		case strings.Contains(c, "timerlist"):
 			if nahrava {
 				return "<e2state>2</e2state>", nil

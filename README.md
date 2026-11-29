@@ -8,21 +8,46 @@ Dnes umí:
 - **Fast Scan**: instalace pluginu, volby jako v menu přijímače, spuštění skenu přes pohotovost (12 poskytovatelů na
   19,2°E, 23,5°E a 0,8°W), oprava názvů přehledů Skylink → CANAL+
 - **Picony**: aktuální vydání [picons/picons](https://github.com/picons/picons), styly a velikosti, bílé pozadí, jen
-  naladěné kanály, vestavěná loga chybějících kanálů, picony s názvem kanálu, záloha a vrácení
+  naladěné kanály, vestavěná loga chybějících kanálů, picony s názvem kanálu, záloha a vrácení; po připojení upozornění na novější vydání
+  (počet kanálů jen s piconem s názvem) a aktualizace jedním klikem se stejnými volbami
 - **OSCam / NCam**: jména kanálů do `oscam.srvid` / `srvid2`, záloha a vrácení
-- **Editor kanálů**: přehledy TV/rádio, pořadí, přejmenování, přidání z lamedb, oddělovače
+- **Editor kanálů**: přehledy TV/rádio, pořadí, přejmenování, přidání z lamedb, oddělovače; záloha celého seznamu do
+  počítače (ZIP: lamedb, přehledy, satellites.xml) a obnova z něj i z balíčků seznamů (Vhannibal…), s vrácením;
+  podle e2 SAT Editoru: kontrola všech přehledů (chybějící kanály, duplicity) s odebráním, řazení (název, poskytovatel,
+  družice – mezi oddělovači), výběr více kanálů (Ctrl/Shift) a kopírování do jiného přehledu, vlastní picon kanálu
+  (PNG/JPG zmenšený na velikost piconů, aktualizace piconů ho nepřepíše, odebrání vrátí původní); přidání kanálů
+  i z jiného přehledu (s jeho názvem), jednotlivě nebo všechny zobrazené, bez duplicit
+- **Tunery a družice** (Přijímač): jednoduchý režim jako v přijímači – nepoužito, jedna družice, toneburst, DiSEqC A/B a
+  A/B/C/D s družicemi ze satellites.xml; pokročilé režimy a propojené tunery FBC jen ke čtení; zápis při zastaveném GUI
+- **Stav softcamu** (Emulátory): co běží a jak dlouho, verze, čtečky a klienti z webif OSCamu/NCamu; restart s ověřením
+  nového procesu; obnova nastavení softcamu do zvolené složky (záloha z jiného přijímače)
+- **Picony**: nabídka i nových složek (vnitřní paměť, disky), rozměr piconů přes hexdump
+- **Heslo root** (Přijímač): změna – staré heslo se ověří přihlášením, nové 2× (chpasswd/passwd), ověří se a program ho
+  hned používá
+- **Vyprázdnit slot** (neběžící): naformátuje oddíl / smaže podsložku, vynuluje začátek kernelu; přehled slotů se obnovuje
+  i v sekci Přijímač
+- **Image do neběžícího slotu bez flashky**: u multibootu (eMMC) se image nahraje přímo z počítače – slot se naformátuje
+  (nebo se smaže jeho podsložka linuxrootfsN), rootfs teče přes SSH do `bzip2 -dc | tar x`, kernel `dd` + kontrola md5
+- **Záloha nastavení** i do počítače (okno se zeptá kam) a obnova ze souboru v počítači bez disku
+- **opkg**: výpadek jednoho feedu ani chybějící balík nezastaví celou instalaci – přeskočí se a vypíše
+- **Uvolnit vnitřní paměť** (Přijímač): pluginy z Extensions a picony na disk/USB s odkazem na původním místě, po
+  jednom nebo vše najednou, s vrácením; jen to, bez čeho Enigma2 vždy naběhne (ne systém, skiny, OpenWebif ani pluginy,
+  na které odkazuje systém nebo skin); na FAT/exFAT jen picony
 - **Soubory**: dvoupanelový správce jako v DCC – počítač ↔ přijímač (SFTP), kopírování složek s průběhem,
   mazání, přejmenování, úprava textových souborů
 - **Pluginy a softcamy**: hledání ve feedu, instalace a odinstalace, softcam feed, přepnutí a restart softcamu,
   nahrání emulátoru nebo .ipk z počítače (s kontrolou procesoru) a jeho smazání
 - **Archiv CZSK**: instalace podle oficiálního návodu (poslední verze z github.com/archivczsk) a doporučené součásti
   ServiceApp + exteplayer3, SubsSupport, vylepšený exteplayer3 (skyjet18, podle procesoru), curl; restart GUI
-- **Emulátory**: úprava konfigurace OSCamu/NCamu se zálohou původního souboru, log
+- **Emulátory**: úprava konfigurace OSCamu/NCamu se zálohou původního souboru, log; jména kanálů pro OSCam (oscam.srvid/srvid2) s vrácením; uložení celého nastavení
+  softcamu do počítače (ZIP s plnou cestou) a obnova z něj, i do čerstvého image; smazání souboru konfigurace
 - **Image z internetu**: jako Flash Online v přijímači – openATV, OpenPLi, OpenViX, OpenBH, OpenHDF, OpenSPA, TeamBlue
   podle modelu (seznamy images.mynonpublic.com a OpenATV/FlashImage), výběr slotu, kontrola místa (výzva k vložení
-  USB flashky); přehled multiboot slotů s obsahem hned po připojení, spuštění jiného slotu
+  USB flashky, kontrola i hned po načtení ZIPu z počítače či přijímače; bez disku se image rozbalí do RAM, když
+  se vejde – ofgwrite ho z /tmp zapsat umí); přehled multiboot slotů s obsahem hned po připojení, spuštění jiného slotu
 - **Záloha image**: jako Software → Záloha image (kernel dd, rootfs tar + bzip2/pbzip2, ZIP se složkou modelu podle
-  /usr/lib/enigma.info), běžící systém i jiný slot, na disk přijímače; stažení do počítače a mazání ZIPů
+  /usr/lib/enigma.info), běžící systém i jiný slot – rovnou do počítače (přijímač jen posílá tar | bzip2 přes SSH,
+  okno se zeptá, kam uložit, bez disku/flashky) nebo na disk přijímače; průběh pod tlačítkem; mazání záloh jedním kliknutím i všech najednou
 - **Záloha nastavení a pluginů**: jako Software → Zálohovat nastavení (enigma2settingsbackup.tar.gz v
   /media/…/backup_<distro>_<model>, seznam doinstalovaných pluginů), obnova do běžícího systému, stažení/nahrání,
   po nahrání image automatická obnova v novém image (FastRestore)
@@ -58,7 +83,7 @@ z Go 1.21+ (`min`, `max`, `slices`, `maps`, smyčky `for i := range 10`…).
 | `prubeh/` | průběh a log běžící úpravy |
 | `kanaly/` | čtení lamedb a přehledů |
 | `fastscan/` | Fast Scan a názvy CANAL+ |
-| `picony/` | picony, vestavěná loga (`loga/`, `zdroje/`), písmo pro picony s názvem (`pismo/`) |
+| `picony/` | picony (velikosti z ladan.cz jen podepsaným odkazem, klíč při sestavení – viz podpis.go), vestavěná loga (`loga/`, `zdroje/`), písmo pro picony s názvem (`pismo/`) |
 | `softcam/` | oscam.srvid |
 | `editor/` | editor kanálů |
 | `terminal/` | terminál |

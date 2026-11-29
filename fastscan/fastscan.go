@@ -104,11 +104,35 @@ func casPrehledu() int64 {
 
 // Spust: openATV spouští Fast Scan sám 90 s po přechodu do pohotovosti. Přijímač se uspí, počká se na nový přehled a probudí se, pokud byl zapnutý.
 func Spust(p *prubeh.Prubeh) {
-	if strings.Contains(box.API("/web/timerlist"), "<e2state>2") {
+	if box.Nahrava() {
 		p.Zapis("Přijímač právě nahrává, Fast Scan jsem přeskočil.")
 		return
 	}
+	// s pomocníkem E2 Studia: sken rovnou v Enigmě, bez uspání (jako z dálkového ovladače, ~30 s)
+	if ok, _ := box.Pomocnik(); ok {
+		pred := casPrehledu()
+		p.Krok("Spouštím Fast Scan přes pomocníka E2 Studia…", 2)
+		if o, ok := box.PomocnikPrikaz("fastscan", 5*time.Second); ok && strings.HasPrefix(o, "ok") {
+			for t := 0; t < 300; t += 5 {
+				Spani(5 * time.Second)
+				p.Krok(fmt.Sprintf("Probíhá Fast Scan… %d s", t+5), 2+t/10)
+				if casPrehledu() > pred {
+					Spani(5 * time.Second) // dopsání seznamu kanálů
+					p.Zapis(fmt.Sprintf("Fast Scan proběhl (přes pomocníka, %d s), seznam kanálů je čerstvý.", t+10))
+					return
+				}
+			}
+			p.Zapis("Pozor: Fast Scan přes pomocníka do 5 minut nezměnil seznam kanálů – zkus ho spustit v přijímači.")
+			return
+		} else if ok {
+			p.Zapis("Pomocník E2 Studia Fast Scan nespustil (" + o + "), zkouším to přes uspání přijímače.")
+		}
+	}
 	p.Krok("Spouštím Fast Scan, přijímač se na pár minut uspí…", 2)
+	if !box.MaWebif() { // uspání a sledování skenu jde jen přes OpenWebif
+		p.Zapis("Fast Scan jsem nespustil: webové rozhraní OpenWebif neodpovídá (chybí, nebo je vypnuté). Nainstaluj ho v sekci Pluginy (enigma2-plugin-extensions-openwebif), nebo spusť Fast Scan v přijímači – volby jsou nastavené.")
+		return
+	}
 	zapnuty := !regexp.MustCompile(`"instandby":\s*true`).MatchString(box.API("/api/powerstate"))
 	pred := casPrehledu()
 	if !zapnuty {
@@ -152,7 +176,7 @@ func Instaluj(provider string, p *prubeh.Prubeh) error {
 	if provider == "sk" {
 		cislo, jmeno = "31", "Skylink Slovak Republic"
 	}
-	if strings.Contains(box.API("/web/timerlist"), "<e2state>2") {
+	if box.Nahrava() {
 		return errors.New("přijímač právě nahrává, Fast Scan doinstaluj až po skončení nahrávání")
 	}
 	o, _ := box.Prikaz(`grep -E '^config\.Nims\.[0-9]+\..*(=235$|\.235\.)' /etc/enigma2/settings | head -1 | cut -d. -f3`)
@@ -161,13 +185,18 @@ func Instaluj(provider string, p *prubeh.Prubeh) error {
 		return errors.New("v přijímači není nastavená družice 23,5°E, Fast Scan pro CANAL+ by nefungoval")
 	}
 	p.Krok("Instaluji Fast Scan…", 1)
-	o, _ = box.Prikaz("opkg update >/dev/null 2>&1; opkg install enigma2-plugin-systemplugins-fastscan 2>&1; opkg list-installed | grep -ci fastscan")
+	o, _ = box.Prikaz(box.CekejNaOpkg + "opkg update >/dev/null 2>&1; opkg install enigma2-plugin-systemplugins-fastscan 2>&1; opkg list-installed | grep -ci fastscan")
 	if !strings.HasSuffix(strings.TrimSpace(o), "1") {
 		return errors.New("Fast Scan se nepodařilo nainstalovat: " + box.Zkrat(o))
 	}
 	p.Zapis("Fast Scan je nainstalovaný.")
+	// stejným restartem GUI se načte i pomocník E2 Studia (Fast Scan pak běží ~30 s bez uspání)
+	if err := box.NahrajPomocnika(); err == nil {
+		p.Zapis("Spolu s ním se nahrál pomocník E2 Studia (rychlý Fast Scan bez uspání).")
+	}
 	p.Krok("Restartuji GUI přijímače…", 2)
-	box.Prikaz(`init 4; sleep 8; S=/etc/enigma2/settings
+	box.Prikaz(box.ZastavGUI + `
+S=/etc/enigma2/settings
 sed -i '/^config.misc.fastscan.last_configuration=/d;/^config.plugins.FastScan.provider=/d;/^config.plugins.FastScan.tuner=/d' $S
 echo "config.misc.fastscan.last_configuration=('` + tuner + `', '` + jmeno + `', True, True, False, False)" >> $S
 echo "config.plugins.FastScan.provider=` + cislo + `" >> $S
@@ -177,6 +206,7 @@ init 3`)
 		Spani(10 * time.Second)
 		if strings.Contains(box.API("/web/about"), "e2about") {
 			Spani(15 * time.Second)
+			box.PomocnikZnovu() // po restartu GUI už může běžet nově nahraný pomocník
 			p.Zapis(fmt.Sprintf("Fast Scan je nastavený na %s, tuner %s.", jmeno, tuner))
 			return nil
 		}

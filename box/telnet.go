@@ -8,9 +8,12 @@ import (
 	"bytes"
 	"errors"
 	"net"
+	"os"
 	"regexp"
 	"strings"
 	"time"
+
+	"golang.org/x/crypto/ssh"
 )
 
 // TelnetOtevreny: poslouchá přijímač na portu 23?
@@ -185,5 +188,47 @@ func NastavHesloTelnet(adresa, stare, nove string) error {
 		}
 	}
 	t.pis("exit")
+	return nil
+}
+
+// ZmenHeslo změní heslo root na připojeném přijímači (sekce Přijímač, uživatel 28. 11.: „změnit heslo – zadat staré,
+// pak nové 2×“). Staré heslo se ověří novým přihlášením, nové se nastaví přes chpasswd (jinak passwd) a hned se ověří;
+// program pak dál používá nové.
+func ZmenHeslo(stare, nove string) error {
+	adresa, _, ok := Udaje()
+	if !ok {
+		return errors.New("přijímač není připojený")
+	}
+	if !PlatneHeslo(nove) {
+		return errors.New("heslo může mít 1 až 64 znaků: písmena bez háčků, číslice a ! # % + , . : = ? @ ^ _ ~ -")
+	}
+	if os.Getenv("SAT_KLIC") == "" { // při zkouškách s klíčem nejde staré heslo ověřit přihlášením
+		k, err := Vytoc(adresa, stare)
+		if err != nil {
+			if errors.Is(err, ErrHeslo) {
+				return errors.New("staré heslo nesedí")
+			}
+			return err
+		}
+		k.Close()
+	}
+	o, err := PrikazVstup(`chpasswd 2>&1 || { read -r r; p=${r#root:}; printf '%s\n%s\n' "$p" "$p" | passwd root 2>&1; }; echo E2S_KONEC $?`, strings.NewReader("root:"+nove+"\n"))
+	if err != nil && !strings.Contains(o, "E2S_KONEC") {
+		return errors.New("heslo nejde změnit: " + Zkrat(o))
+	}
+	var k *ssh.Client
+	for i := 0; i < 3; i++ {
+		if k, err = Vytoc(adresa, nove); err == nil {
+			break
+		}
+		time.Sleep(2 * time.Second)
+	}
+	if err != nil {
+		return errors.New("heslo se změnilo, ale přihlášení novým heslem nejde ověřit: " + err.Error())
+	}
+	k.Close()
+	mu.Lock()
+	heslo = nove
+	mu.Unlock()
 	return nil
 }

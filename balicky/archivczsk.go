@@ -167,68 +167,90 @@ func instalujArchiv(v VolbyArchiv, p *prubeh.Prubeh) error {
 		}
 	}
 	if len(feed) > 0 {
-		p.Krok("Instaluji z feedu: "+strings.Join(feed, ", ")+"…", 10)
-		c := "opkg update >/dev/null 2>&1; opkg install " + strings.Join(feed, " ")
+		p.Krok("Načítám seznam balíků…", 5)
+		prikaz := "opkg install"
 		if dreamos {
-			c = "apt-get update >/dev/null 2>&1; apt-get install -y " + strings.Join(feed, " ")
+			box.Prikaz("apt-get update >/dev/null 2>&1")
+			prikaz = "apt-get install -y"
+		} else {
+			opkgUpdate(p)
 		}
-		if err := opkg(p, c); err != nil {
-			return errors.New("součásti z feedu se nepodařilo nainstalovat (na starším image některé ve feedu nejsou) – podrobnosti v logu")
+		// každou součást zvlášť – co ve feedu tohoto image není (např. SubsSupport na starším image), se přeskočí
+		nejde, _ := instalujPoJednom(p, prikaz, feed, 10, 33)
+		if len(nejde) > 0 {
+			p.Zapis("Z feedu se nenainstalovalo: " + strings.Join(nejde, ", ") + " – ostatní pokračuje.")
 		}
 	}
+	var chyby []string
+	nainstalovano := false
 	if v.Archiv {
-		p.Krok("Stahuji Archiv CZSK…", 35)
-		ver, jm, err := ArchivPosledni()
-		if err != nil {
-			return err
+		if err := func() error {
+			p.Krok("Stahuji Archiv CZSK…", 35)
+			ver, jm, err := ArchivPosledni()
+			if err != nil {
+				return err
+			}
+			data, err := stahni(ArchivURL+jm, 64<<20)
+			if err != nil {
+				return err
+			}
+			if !strings.HasPrefix(string(data), "!<arch>") {
+				return errors.New("stažený balík Archivu CZSK je poškozený")
+			}
+			p.Krok("Instaluji Archiv CZSK "+ver+"…", 50)
+			if err := nainstalujSoubor(p, jm, data, dreamos); err != nil {
+				return err
+			}
+			p.Zapis("Archiv CZSK " + ver + " je nainstalovaný.")
+			return nil
+		}(); err != nil {
+			chyby = append(chyby, "Archiv CZSK: "+err.Error())
+			p.Zapis("Archiv CZSK se nenainstaloval: " + err.Error())
+		} else {
+			nainstalovano = true
 		}
-		data, err := stahni(ArchivURL+jm, 64<<20)
-		if err != nil {
-			return err
-		}
-		if !strings.HasPrefix(string(data), "!<arch>") {
-			return errors.New("stažený balík Archivu CZSK je poškozený")
-		}
-		p.Krok("Instaluji Archiv CZSK "+ver+"…", 50)
-		if err := nainstalujSoubor(p, jm, data, dreamos); err != nil {
-			return err
-		}
-		p.Zapis("Archiv CZSK " + ver + " je nainstalovaný.")
 	}
 	if v.ExtePlayer {
-		p.Krok("Stahuji vylepšený exteplayer3…", 65)
-		tag, a, err := extePlayerBalik(uname, dreamos)
-		if err != nil {
-			return err
+		if err := func() error {
+			p.Krok("Stahuji vylepšený exteplayer3…", 65)
+			tag, a, err := extePlayerBalik(uname, dreamos)
+			if err != nil {
+				return err
+			}
+			data, err := stahni(a.URL, 100<<20)
+			if err != nil {
+				return err
+			}
+			if a.Size > 0 && int64(len(data)) != a.Size || !strings.HasPrefix(string(data), "!<arch>") {
+				return errors.New("stažený exteplayer3 je poškozený")
+			}
+			p.Krok("Instaluji vylepšený exteplayer3 "+tag+"…", 80)
+			if err := nainstalujSoubor(p, a.Name, data, dreamos); err != nil {
+				return err
+			}
+			p.Zapis("Vylepšený exteplayer3 " + tag + " je nainstalovaný (" + a.Name + ").")
+			return nil
+		}(); err != nil {
+			chyby = append(chyby, "exteplayer3: "+err.Error())
+			p.Zapis("Vylepšený exteplayer3 se nenainstaloval: " + err.Error())
+		} else {
+			nainstalovano = true
 		}
-		data, err := stahni(a.URL, 100<<20)
-		if err != nil {
-			return err
-		}
-		if a.Size > 0 && int64(len(data)) != a.Size || !strings.HasPrefix(string(data), "!<arch>") {
-			return errors.New("stažený exteplayer3 je poškozený")
-		}
-		p.Krok("Instaluji vylepšený exteplayer3 "+tag+"…", 80)
-		if err := nainstalujSoubor(p, a.Name, data, dreamos); err != nil {
-			return err
-		}
-		p.Zapis("Vylepšený exteplayer3 " + tag + " je nainstalovaný (" + a.Name + ").")
 	}
-	if v.Restart {
+	if v.Restart && (nainstalovano || len(feed) > 0) {
 		if nahrava() {
 			p.Zapis("Přijímač nahrává – GUI jsem nerestartoval, udělej to po skončení nahrávání.")
-			return nil
-		}
-		p.Krok("Restartuji GUI přijímače…", 90)
-		box.Prikaz("if [ -e /usr/bin/systemctl ]; then (systemctl stop enigma2; sleep 1; systemctl start enigma2) >/dev/null 2>&1 </dev/null & else wget -q -O /dev/null 'http://127.0.0.1/api/powerstate?newstate=3'; fi")
-		for t := 0; t < 240; t += 5 {
-			time.Sleep(5 * time.Second)
-			if t > 10 && strings.Contains(box.API("/web/about"), "e2about") {
+		} else {
+			p.Krok("Restartuji GUI přijímače…", 90)
+			if err := box.RestartGUIaCekej(); err != nil {
+				chyby = append(chyby, err.Error())
+			} else {
 				p.Zapis("GUI znovu běží. Archiv CZSK najdeš v Pluginech.")
-				return nil
 			}
 		}
-		p.Zapis("GUI se do 4 minut neozvalo – zkontroluj přijímač.")
+	}
+	if len(chyby) > 0 {
+		return errors.New("něco se nepovedlo: " + strings.Join(chyby, "; ") + " – zbytek je hotový, chybějící část zkus znovu")
 	}
 	return nil
 }

@@ -69,3 +69,38 @@ func TestZjistiAStahni(t *testing.T) {
 		t.Fatal("neplatný součet se nemá nabízet")
 	}
 }
+
+// Mezi zjištěním a kliknutím vyšla další verze: stahniAktualni si nabídku načte znovu a stažení projde.
+func TestStahniAktualni(t *testing.T) {
+	stary, novy := []byte("verze 1"), []byte("verze 2 – novější")
+	sum := func(b []byte) string { s := sha256.Sum256(b); return hex.EncodeToString(s[:]) }
+	data, verze := stary, "0.10.1"
+	var srv *httptest.Server
+	srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/version.json" {
+			fmt.Fprintf(w, `{"verze":"%s","url":"%s/e2studio.exe","sha256":"%s"}`, verze, srv.URL, sum(data))
+			return
+		}
+		w.Write(data)
+	}))
+	defer srv.Close()
+	puv, puvK := URL, http.DefaultTransport
+	defer func() { URL, http.DefaultTransport = puv, puvK; nalezeno = nil }()
+	http.DefaultTransport = srv.Client().Transport
+	URL = srv.URL + "/version.json"
+	i, err := Zjisti("0.10.0", "test")
+	if err != nil || i == nil {
+		t.Fatal(i, err)
+	}
+	data, verze = novy, "0.10.2" // na webu mezitím nová verze
+	cil := filepath.Join(t.TempDir(), "e2studio.exe.nova")
+	if err := Stahni(i, cil, "test"); err == nil {
+		t.Fatal("se starou nabídkou mělo stažení selhat (tak to bylo dřív)")
+	}
+	if err := stahniAktualni(i, cil, "test"); err != nil {
+		t.Fatal("s novým načtením nabídky má projít:", err)
+	}
+	if b, _ := os.ReadFile(cil); string(b) != string(novy) {
+		t.Fatal("stažena špatná verze")
+	}
+}

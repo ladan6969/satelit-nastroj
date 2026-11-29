@@ -137,21 +137,90 @@ func Nastav(v Volby, p *prubeh.Prubeh) error {
 		}
 	}
 	hodnota := fmt.Sprintf("('%s', '%s', %s, %s, %s, %s)", v.Tuner, v.Posk, pyBool(v.HD), pyBool(v.Cisla), pyBool(v.NazvyFS), pyBool(v.Radio))
-	data := "key=config.misc.fastscan.last_configuration&value=" + url.QueryEscape(hodnota)
+	nove := noveVolby(v)
+	reOK := regexp.MustCompile(`"result":\s*true`)
+	ulozit := func(k, h string) bool {
+		return reOK.MatchString(box.APIPost("/api/saveconfig", "key="+k+"&value="+url.QueryEscape(h)))
+	}
 	ok := false
 	for i := 0; i < 5 && !ok; i++ { // přijímač po skenu nebo probuzení chvíli neodpovídá
 		if i > 0 {
 			Spani(4 * time.Second)
 		}
-		o, _ := box.Prikaz(`wget -q -T 10 -O - --post-data='` + data + `' "http://127.0.0.1/api/saveconfig"`)
-		ok = regexp.MustCompile(`"result":\s*true`).MatchString(o)
+		stara := ulozit("config.misc.fastscan.last_configuration", hodnota)
+		// openATV 8: přepsaný plugin bere poskytovatele z config.plugins.FastScan.* a starou volbu ignoruje (28. 11.:
+		// druhý poskytovatel se „zasekl“ – přijímač v pohotovosti skenoval znovu prvního); starší image tyto volby nemají
+		nova := len(nove) > 0
+		for _, kv := range nove {
+			if !ulozit(kv[0], kv[1]) {
+				nova = false
+			}
+		}
+		ok = stara || nova
 	}
 	if !ok {
-		return errors.New("volby Fast Scanu se nepodařilo nastavit (přijímač nemá webové rozhraní OpenWebif), nastav je v přijímači v menu Fast Scan")
+		// OpenWebif chybí, je zaheslovaný, nebo Enigma volby Fast Scanu ještě nezná (plugin nainstalovaný bez restartu
+		// GUI) – zapsat přímo do settings při zastaveném GUI (uživatel 28. 11.: „přijímač nemá webové rozhraní OpenWebif“)
+		p.Krok("Zapisuji volby Fast Scanu do nastavení přijímače (GUI se na chvíli restartuje)…", 12)
+		if err := zapisDoSettings(hodnota, nove); err != nil {
+			return err
+		}
+		p.Zapis("Volby Fast Scanu jsou zapsané přímo v nastavení přijímače (webové rozhraní je nepřijalo), GUI se restartovalo.")
 	}
 	p.Zapis("Fast Scan: " + Jmeno(v.Posk) + ", tuner " + string(rune('A'+atoi(v.Tuner))) + ".")
 	fsSoubor = "userbouquet." + strings.ReplaceAll(v.Posk, " ", "") + ".tv"
 	return nil
+}
+
+// zapisDoSettings: config.misc.fastscan.last_configuration do /etc/enigma2/settings při zastaveném GUI (init 4/3 –
+// běžící Enigma by settings při vypnutí přepsala) a čekání, až GUI zase odpovídá
+func zapisDoSettings(hodnota string, nove [][2]string) error {
+	radky := "config.misc.fastscan.last_configuration=" + hodnota + "\n"
+	vzor := `^config\.misc\.fastscan\.last_configuration=`
+	for _, kv := range nove {
+		radky += kv[0] + "=" + kv[1] + "\n"
+		vzor += `|^` + strings.ReplaceAll(kv[0], ".", `\.`) + `=`
+	}
+	o, _ := box.PrikazVstup(`S=/etc/enigma2/settings; cat > /tmp/e2s-fs-radky
+`+box.ZastavGUI+`
+grep -vE '`+vzor+`' $S > $S.e2s && cat /tmp/e2s-fs-radky >> $S.e2s && mv -f $S.e2s $S && sync && echo E2S_OK; rm -f /tmp/e2s-fs-radky
+init 3`, strings.NewReader(radky))
+	if strings.Contains(o, "E2S_GUI_BEZI") {
+		return errors.New("GUI přijímače se nezastavilo, nastavení jsem neměnil – zkus to znovu")
+	}
+	if !strings.Contains(o, "E2S_OK") {
+		box.Prikaz("init 3")
+		return errors.New("volby Fast Scanu se nepodařilo zapsat do nastavení přijímače: " + box.Zkrat(o))
+	}
+	for t := 0; t < 180; t += 5 {
+		Spani(5 * time.Second)
+		if t >= 10 && strings.Contains(box.API("/web/about"), "e2about") {
+			return nil
+		}
+		if t >= 60 && strings.Contains(o, "E2S_OK") { // bez OpenWebif nejde poznat, kdy GUI naběhlo – stačí chvíle
+			if ps, _ := box.Prikaz("pidof enigma2"); strings.TrimSpace(ps) != "" {
+				Spani(20 * time.Second)
+				return nil
+			}
+		}
+	}
+	return errors.New("GUI se po zápisu voleb Fast Scanu nespustilo do 3 minut – zkontroluj přijímač")
+}
+
+// čísla poskytovatelů nového pluginu Fast Scan (openATV 8, FastScanHelper.PROVIDERS)
+var fsCisla = map[string]string{"Canal Digitaal": "900", "TV Vlaanderen": "910", "TéléSAT": "920", "HD Austria": "950", "Diveo": "960", "KabelKiosk": "970",
+	"Skylink Czech Republic": "30", "Skylink Slovak Republic": "31", "FreeSAT Czech Republic": "82", "FreeSAT Slovak Republic": "83", "FocusSAT Thor": "84", "UPC Direct Thor": "81"}
+
+// noveVolby: config.plugins.FastScan.* pro nový plugin (auto=true – sken v pohotovosti podle provider)
+func noveVolby(v Volby) [][2]string {
+	c, ok := fsCisla[v.Posk]
+	if !ok {
+		return nil
+	}
+	b := func(x bool) string { return map[bool]string{true: "True", false: "False"}[x] }
+	return [][2]string{{"config.plugins.FastScan.provider", c}, {"config.plugins.FastScan.tuner", v.Tuner}, {"config.plugins.FastScan.hd", b(v.HD)},
+		{"config.plugins.FastScan.keepNumbering", b(v.Cisla)}, {"config.plugins.FastScan.keepSettings", b(v.NazvyFS)},
+		{"config.plugins.FastScan.createRadioBouquet", b(v.Radio)}, {"config.plugins.FastScan.auto", "true"}}
 }
 
 func Jmeno(p string) string {

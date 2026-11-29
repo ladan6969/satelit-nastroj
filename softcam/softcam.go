@@ -10,12 +10,15 @@ import (
 	"path"
 	"regexp"
 	"satelit-nastroj/box"
+	"satelit-nastroj/picony"
 	"satelit-nastroj/prubeh"
 	"strings"
 	"time"
 )
 
-const srvidURL = "https://ladan.cz/download/oscam.srvid"
+// oscam.srvid z ladan.cz jen podepsaným odkazem (28. 11. 2026, stejně jako velikosti piconů – picony/podpis.go):
+// jména se skládají z přehledů přijímače autora po Fast Scanu, doplněná z KingOfSat a ručně
+const srvidSoubor = "oscam.srvid"
 
 // ── oscam.srvid ──────────────────────────────────────────────────────────
 func souborSrvid(dir string) (string, error) {
@@ -85,13 +88,23 @@ func Nahraj(dir string, p *prubeh.Prubeh) error {
 		return err
 	}
 	p.Krok("Stahuji jména kanálů pro OSCam…", 96)
-	q, _ := http.NewRequest("GET", srvidURL, nil)
+	u := picony.PodepsanyOdkaz(srvidSoubor)
+	if u == "" {
+		return errors.New("jména kanálů z ladan.cz jdou stáhnout jen oficiální verzí programu z ladan.cz")
+	}
+	q, _ := http.NewRequest("GET", u, nil)
 	q.Header.Set("User-Agent", box.UA)
 	r, err := (&http.Client{Timeout: 60 * time.Second}).Do(q)
 	if err != nil {
 		return errors.New("soubor srvid se nepodařilo stáhnout, zkontroluj internet")
 	}
 	defer r.Body.Close()
+	if r.StatusCode == 403 {
+		return errors.New("ladan.cz stažení jmen kanálů odmítl – zkontroluj čas v počítači a aktualizuj program")
+	}
+	if r.StatusCode == 429 {
+		return errors.New("z této adresy se dnes stahovalo moc souborů, zkus to zítra")
+	}
 	data, err := io.ReadAll(io.LimitReader(r.Body, 8*1048576))
 	if err != nil || r.StatusCode != 200 || bytes.Count(data, []byte("\n")) < 500 || !bytes.Contains(data, []byte("|Canal+|")) {
 		return errors.New("stažený soubor srvid nevypadá správně, přijímač jsem nezměnil")

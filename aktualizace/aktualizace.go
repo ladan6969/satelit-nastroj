@@ -59,6 +59,9 @@ func Novejsi(a, b string) bool {
 
 // Zjisti stáhne version.json; vrátí nabídku, jen když je novější než verze programu.
 func Zjisti(verze, ua string) (*Info, error) {
+	mu.Lock()
+	mojeVerze = verze
+	mu.Unlock()
 	if URL == "" {
 		return nil, nil
 	}
@@ -85,6 +88,8 @@ func Zjisti(verze, ua string) (*Info, error) {
 	mu.Unlock()
 	return &i, nil
 }
+
+var mojeVerze string // verze běžícího programu (pro nové načtení nabídky před stažením)
 
 // Nalezena: poslední nalezená novější verze (nebo nil).
 func Nalezena() *Info {
@@ -132,6 +137,25 @@ func Stahni(i *Info, cil, ua string) error {
 	return nil
 }
 
+// stahniAktualni: nabídku načte znovu těsně před stažením – mezi spuštěním programu a kliknutím mohla vyjít další verze
+// a stažený soubor by nesouhlasil se starým kontrolním součtem (28. 11. 2026, W7: 0.10.1 v paměti, na webu už 0.10.2);
+// při nesouhlasu (nahrávání právě probíhá) to po chvíli zkusí ještě jednou
+func stahniAktualni(i *Info, cil, ua string) error {
+	mu.Lock()
+	v := mojeVerze
+	mu.Unlock()
+	for pokus := 0; ; pokus++ {
+		if c, err := Zjisti(v, ua); err == nil && c != nil {
+			i = c
+		}
+		err := Stahni(i, cil, ua)
+		if err == nil || pokus >= 1 || !strings.Contains(err.Error(), "kontrolním součtem") {
+			return err
+		}
+		time.Sleep(3 * time.Second)
+	}
+}
+
 // Proved stáhne novou verzi, vymění ji za běžící program a spustí ji. Po úspěchu má volající program ukončit.
 func Proved(ua string) error {
 	i := Nalezena()
@@ -146,7 +170,7 @@ func Proved(ua string) error {
 		return err
 	}
 	nova := exe + ".nova"
-	if err := Stahni(i, nova, ua); err != nil {
+	if err := stahniAktualni(i, nova, ua); err != nil {
 		return err
 	}
 	stara := exe + ".stara"

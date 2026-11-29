@@ -1,0 +1,4 @@
+# E2 Studio: balíky piconů jen přes stahnout.php s podpisem z programu (podsložky mojetv/ a nice/ se to netýká)
+<FilesMatch "^enigma2-plugin-picons-srp-full\..*\.ipk$">
+Require all denied
+</FilesMatch>

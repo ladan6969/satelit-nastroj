@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"regexp"
@@ -163,6 +164,10 @@ func Pripoj(adresa, h string) error {
 	}
 	sat, ip, heslo = k, adresa, h
 	mu.Unlock()
+	webifMu.Lock()
+	webifAdr = ""
+	webifMu.Unlock()
+	pomReset()
 	return nil
 }
 
@@ -254,10 +259,98 @@ func ZapisSoubor(cesta, obsah string) error {
 }
 
 // API: dotaz na OpenWebif přímo z přijímače (127.0.0.1, bez hesla webu).
+// Zaheslovaný OpenWebif (Ověřování v nastavení webového rozhraní) vrací prázdnou odpověď – pak znovu s root a heslem
+// přijímače (uživatel 28. 11.: „volby Fast Scanu se nepodařilo nastavit (přijímač nemá webové rozhraní OpenWebif)“).
+//
+// Port a HTTPS podle nastavení OpenWebif v přijímači (config.OpenWebif.port / https_*) – dřív jen :80, takže webif na
+// jiném portu „nefungoval“ (uživatel 28. 11.: „přes web to nefunguje“).
 func API(c string) string {
-	o, _ := Prikaz(`wget -q -O - "http://127.0.0.1` + c + `"`)
+	z := webif()
+	if z == "" {
+		return ""
+	}
+	o, _ := Prikaz(`wget -q -T 15 --no-check-certificate -O - "` + z + c + `" 2>/dev/null || wget -q -T 15 -O - "` + z + c + `"`)
+	if strings.TrimSpace(o) != "" {
+		return o
+	}
+	mu.Lock()
+	h := heslo
+	mu.Unlock()
+	u := strings.Replace(z, "://", "://$U@", 1)
+	o, _ = PrikazVstup(`read -r U; wget -q -T 15 --no-check-certificate -O - "`+u+c+`" 2>/dev/null || wget -q -T 15 -O - "`+u+c+`"`, strings.NewReader("root:"+url.QueryEscape(h)+"\n"))
 	return o
 }
+
+var (
+	webifMu  sync.Mutex
+	webifAdr string // "" = ještě nezjištěno, "-" = vypnutý
+)
+
+// webif: adresa OpenWebif v přijímači podle jeho nastavení (zjistí se jednou za připojení)
+func webif() string {
+	webifMu.Lock()
+	defer webifMu.Unlock()
+	if webifAdr != "" {
+		if webifAdr == "-" {
+			return ""
+		}
+		return webifAdr
+	}
+	o, _ := Prikaz(`S=/etc/enigma2/settings; g() { grep "^config.OpenWebif.$1=" $S 2>/dev/null | head -1 | cut -d= -f2; }
+echo "en=$(g enabled)"; echo "p=$(g port)"; echo "he=$(g https_enabled)"; echo "hp=$(g https_port)"`)
+	v := map[string]string{}
+	for _, r := range strings.Split(o, "\n") {
+		if k, x, ok := strings.Cut(strings.TrimSpace(r), "="); ok {
+			v[k] = x
+		}
+	}
+	if v["en"] == "False" {
+		webifAdr = "-"
+		return ""
+	}
+	port := v["p"]
+	if port == "" {
+		port = "80"
+	}
+	webifAdr = "http://127.0.0.1:" + port
+	if v["he"] == "True" { // HTTPS zapnuté: HTTP zůstává, jen když odpovídá; jinak HTTPS
+		if t, _ := Prikaz(`wget -q -T 5 -O /dev/null "` + webifAdr + `/web/about" 2>&1 && echo ANO`); !strings.Contains(t, "ANO") {
+			hp := v["hp"]
+			if hp == "" {
+				hp = "443"
+			}
+			webifAdr = "https://127.0.0.1:" + hp
+		}
+	}
+	return webifAdr
+}
+
+// WebifVypnuty: OpenWebif je v nastavení přijímače vypnutý
+func WebifVypnuty() bool { webif(); webifMu.Lock(); defer webifMu.Unlock(); return webifAdr == "-" }
+
+// ZastavGUI: část skriptu – zastaví Enigmu a POČKÁ, až skončí. Enigma při vypnutí ukládá settings; úprava souboru
+// dřív (dřív „init 4; sleep 3“) se přepsala nebo naopak přepsala čerstvé nastavení – na čistém image pak naběhl úvodní
+// průvodce (uživatel 28. 11.: „na TV se objevují hlášky z nastavení jako nastavit vertikální menu“). Když Enigma do
+// minuty neskončí, skript GUI zase spustí, vypíše E2S_GUI_BEZI a skončí bez úprav.
+const ZastavGUI = `init 4; i=0; while pidof enigma2 >/dev/null 2>&1 && [ $i -lt 60 ]; do sleep 1; i=$((i+1)); done
+if pidof enigma2 >/dev/null 2>&1; then echo E2S_GUI_BEZI; init 3; exit 1; fi; sync; sleep 1`
+
+// APIPost: POST na OpenWebif s přihlášením root (zaheslované webové rozhraní)
+func APIPost(c, data string) string {
+	mu.Lock()
+	h := heslo
+	mu.Unlock()
+	z := webif()
+	if z == "" {
+		return ""
+	}
+	u := strings.Replace(z, "://", "://$U@", 1)
+	o, _ := PrikazVstup(`read -r U; read -r D; wget -q -T 10 --no-check-certificate -O - --post-data="$D" "`+u+c+`" 2>/dev/null || wget -q -T 10 -O - --post-data="$D" "`+u+c+`"`, strings.NewReader("root:"+url.QueryEscape(h)+"\n"+data+"\n"))
+	return o
+}
+
+// MaWebif: odpovídá OpenWebif (i se zaheslováním)? false = nenainstalovaný nebo vypnutý
+func MaWebif() bool { return strings.Contains(API("/web/about"), "e2about") }
 
 var reDir = regexp.MustCompile(`^/[A-Za-z0-9_./-]+$`)
 
@@ -322,4 +415,11 @@ func Najdi() []string {
 	wg.Wait()
 	sort.Strings(nalez)
 	return nalez
+}
+
+// Ladeni: ladicí výpis do konzole programu (jen když je nastavené SAT_LADENI)
+func Ladeni(f string, a ...any) {
+	if os.Getenv("SAT_LADENI") != "" {
+		fmt.Fprintf(os.Stderr, f+"\n", a...)
+	}
 }

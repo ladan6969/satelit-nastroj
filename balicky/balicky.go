@@ -165,7 +165,7 @@ f=$(ls -t $d 2>/dev/null | head -1); if [ -n "$f" ]; then echo $(( $(date +%s) -
 
 // ── akce na pozadí ───────────────────────────────────────────────────────
 
-func nahrava() bool { return strings.Contains(box.API("/web/timerlist"), "<e2state>2") }
+func nahrava() bool { return box.Nahrava() }
 
 // Spust spustí akci na pozadí; false = jiná ještě běží.
 func spust(f func(p *prubeh.Prubeh) error) error {
@@ -180,8 +180,15 @@ func spust(f func(p *prubeh.Prubeh) error) error {
 	return nil
 }
 
+const cekejNaOpkg = box.CekejNaOpkg
+
 func opkg(p *prubeh.Prubeh, prikaz string) error {
-	o, err := box.Prikaz(prikaz + " 2>&1")
+	o, err := box.Prikaz(cekejNaOpkg + prikaz + " 2>&1")
+	for pokus := 0; pokus < 3 && strings.Contains(o, "Could not lock"); pokus++ { // zámek drží proces, který pidof nevidí
+		p.Zapis("Jiná instalace v přijímači ještě běží, čekám a zkouším znovu…")
+		time.Sleep(15 * time.Second)
+		o, err = box.Prikaz(cekejNaOpkg + prikaz + " 2>&1")
+	}
 	for _, r := range strings.Split(strings.TrimSpace(o), "\n") {
 		if r = strings.TrimSpace(r); r != "" && !strings.HasPrefix(r, "Downloading") && !strings.HasPrefix(r, "Updated source") {
 			p.Zapis(r)
@@ -193,10 +200,53 @@ func opkg(p *prubeh.Prubeh, prikaz string) error {
 	return nil
 }
 
+// opkgUpdate: opkg update, který při výpadku jednoho feedu nekončí (uživatel 28. 11.: „opkg skončil chybou – proč to
+// nepřeskočí“). Chyba jen tehdy, když se nenačetl žádný seznam.
+func opkgUpdate(p *prubeh.Prubeh) error {
+	o, err := box.Prikaz(cekejNaOpkg + "opkg update 2>&1")
+	if err == nil {
+		return nil
+	}
+	nacteno, vadne := 0, []string{}
+	for _, r := range strings.Split(o, "\n") {
+		r = strings.TrimSpace(r)
+		switch {
+		case strings.HasPrefix(r, "Updated source") || strings.HasPrefix(r, "Downloading") && !strings.Contains(r, "rror"):
+			nacteno++
+		case strings.Contains(r, "rror") || strings.Contains(r, "ailed"):
+			vadne = append(vadne, r)
+		}
+	}
+	for _, r := range vadne {
+		p.Zapis("Přeskočeno: " + r)
+	}
+	if nacteno == 0 {
+		return errors.New("žádný seznam balíků nejde načíst – zkontroluj internet v přijímači")
+	}
+	p.Zapis(fmt.Sprintf("Upozornění: %d zdrojů balíků nejde načíst (výpadek nebo zrušený feed), ostatní jsou načtené – pokračuji.", len(vadne)))
+	return nil
+}
+
+// instalujPoJednom: každý balík zvlášť; chybějící nebo chybný se přeskočí, chyba jen když nejde žádný
+func instalujPoJednom(p *prubeh.Prubeh, prikaz string, baliky []string, od, do int) ([]string, error) {
+	var nejde []string
+	for i, b := range baliky {
+		p.Krok(fmt.Sprintf("Instaluji %s (%d/%d)…", b, i+1, len(baliky)), od+(do-od)*i/len(baliky))
+		if err := opkg(p, prikaz+" "+b); err != nil {
+			nejde = append(nejde, b)
+			p.Zapis("Přeskočeno: " + b + " se nepodařilo nainstalovat (v tomto image ve feedu není, nebo má chybu) – pokračuji dalším.")
+		}
+	}
+	if len(nejde) == len(baliky) {
+		return nejde, errors.New("nic z vybraného se nepodařilo nainstalovat – podrobnosti v logu")
+	}
+	return nejde, nil
+}
+
 func AktualizujFeed() error {
 	return spust(func(p *prubeh.Prubeh) error {
 		p.Krok("Načítám seznamy balíků (opkg update)…", 20)
-		return opkg(p, "opkg update")
+		return opkgUpdate(p)
 	})
 }
 
@@ -209,11 +259,14 @@ func Instaluj(baliky []string) error {
 	return spust(func(p *prubeh.Prubeh) error {
 		if st := StariFeedu(); st < 0 || st > 3600 { // starý seznam → opkg by chtěl verze, které už na serveru nejsou (404)
 			p.Krok("Načítám aktuální seznam balíků (opkg update)…", 15)
-			opkg(p, "opkg update")
+			opkgUpdate(p)
 		}
-		p.Krok("Instaluji "+strings.Join(baliky, ", ")+"…", 30)
-		if err := opkg(p, "opkg install "+strings.Join(baliky, " ")); err != nil {
+		nejde, err := instalujPoJednom(p, "opkg install", baliky, 30, 95)
+		if err != nil {
 			return err
+		}
+		if len(nejde) > 0 {
+			p.Zapis("Nenainstalováno: " + strings.Join(nejde, ", ") + ".")
 		}
 		p.Zapis("Hotovo. Nové pluginy se ukážou po restartu GUI.")
 		return nil
@@ -243,15 +296,12 @@ func RestartGUI() error {
 	}
 	return spust(func(p *prubeh.Prubeh) error {
 		p.Krok("Restartuji GUI přijímače…", 30)
-		box.Prikaz("(init 4; sleep 4; init 3) >/dev/null 2>&1 </dev/null &")
-		for t := 0; t < 240; t += 5 {
-			time.Sleep(5 * time.Second)
-			if t > 10 && strings.Contains(box.API("/web/about"), "e2about") {
-				p.Zapis("GUI znovu běží.")
-				return nil
-			}
+		// zastavit, počkat na uložení nastavení Enigmou, spustit a čekat (i bez OpenWebif – přes pomocníka)
+		if err := box.RestartGUIaCekej(); err != nil {
+			return err
 		}
-		return errors.New("GUI po restartu nenaběhlo do 4 minut, zkontroluj přijímač")
+		p.Zapis("GUI znovu běží.")
+		return nil
 	})
 }
 
@@ -285,8 +335,8 @@ func SoftcamFeed() error {
 		}
 		// skript dělá opkg update jen potichu (>/dev/null) – načíst seznam znovu viditelně, ať jsou softcamy z feedu hned k dispozici
 		p.Krok("Načítám seznam balíků i ze softcam feedu (opkg update)…", 80)
-		if err := opkg(p, "opkg update"); err != nil {
-			return errors.New("feed je přidaný, ale opkg update skončil chybou – zkus „Načíst feed znovu“")
+		if err := opkgUpdate(p); err != nil {
+			return errors.New("feed je přidaný, ale seznamy balíků nejdou načíst – zkus „Načíst feed znovu“")
 		}
 		p.Zapis("Softcam feed je nainstalovaný a seznam balíků načtený. Softcamy najdeš v seznamu pod volbou Softcamy.")
 		return nil
@@ -358,13 +408,51 @@ ln -sf softcam.` + cam + ` /etc/init.d/softcam && /etc/init.d/softcam start >/de
 func RestartSoftcam() error {
 	return spust(func(p *prubeh.Prubeh) error {
 		p.Krok("Restartuji softcam…", 30)
-		o, _ := box.Prikaz(`if [ -x /etc/init.d/softcam ]; then /etc/init.d/softcam restart >/dev/null 2>&1; sleep 2; echo RESTART; else echo NIC; fi`)
-		if !strings.Contains(o, "RESTART") {
-			return errors.New("přijímač nemá nastavený softcam (/etc/init.d/softcam)")
-		}
-		p.Zapis("Softcam je restartovaný.")
-		return nil
+		return restartujSoftcam(p)
 	})
+}
+
+// restartujSoftcam: restart přes /etc/init.d/softcam a ověření, že běží nový proces. Když se stop nepovede, start jen
+// ohlásí „already started“ a starý proces běží dál se starým nastavením (uživatel 28. 11.: „restartovat softcam
+// nenačte změny“) – pak se starý proces ukončí a softcam se spustí znovu.
+func restartujSoftcam(p *prubeh.Prubeh) error {
+	o, _ := box.Prikaz(`[ -x /etc/init.d/softcam ] || { echo NIC; exit 0; }
+C=$(basename "$(readlink -f /etc/init.d/softcam)" | sed 's/^softcam\.//')
+[ "$C" = None ] && { echo NONE; exit 0; }
+pidy() { for q in /proc/[0-9]*; do [ "$(readlink -f $q/exe 2>/dev/null)" = "/usr/bin/$C" ] && echo ${q#/proc/}; done | sort | tr '\n' ' '; }
+A=$(pidy); /etc/init.d/softcam stop >/dev/null 2>&1; sleep 2
+Z=$(pidy); if [ -n "$Z" ]; then kill $Z 2>/dev/null; sleep 2; Z=$(pidy); [ -n "$Z" ] && kill -9 $Z 2>/dev/null; sleep 1; rm -f /var/tmp/$C.pid; echo VYNUCENO; fi
+/etc/init.d/softcam start >/dev/null 2>&1; sleep 3; B=$(pidy)
+echo "C=$C"; echo "A=$A"; echo "B=$B"`)
+	switch {
+	case strings.Contains(o, "NIC"):
+		return errors.New("přijímač nemá nastavený softcam (/etc/init.d/softcam)")
+	case strings.Contains(o, "NONE"):
+		return errors.New("v přijímači není zvolený žádný softcam (None) – vyber ho v sekci Pluginy a softcamy")
+	}
+	var c, a, b string
+	for _, r := range strings.Split(o, "\n") {
+		k, v, _ := strings.Cut(strings.TrimSpace(r), "=")
+		switch k {
+		case "C":
+			c = v
+		case "A":
+			a = strings.TrimSpace(v)
+		case "B":
+			b = strings.TrimSpace(v)
+		}
+	}
+	if strings.Contains(o, "VYNUCENO") {
+		p.Zapis("Softcam se běžně nezastavil – ukončil jsem ho a spustil znovu.")
+	}
+	if b == "" {
+		return errors.New(c + " se po restartu nespustil – zkontroluj nastavení (log v sekci Emulátory)")
+	}
+	if a != "" && a == b {
+		return errors.New(c + " se nerestartoval (běží pořád stejný proces)")
+	}
+	p.Zapis(c + " je restartovaný a běží s novým nastavením.")
+	return nil
 }
 
 // ── nahrání emulátoru nebo .ipk z počítače ───────────────────────────────
@@ -444,7 +532,7 @@ func Nahraj(jmeno string, data []byte) (string, error) {
 			return "", errors.New("balík nejde nahrát do /tmp: " + err.Error())
 		}
 		pred, _ := box.Prikaz("ls /etc/opkg 2>/dev/null; md5sum /etc/opkg/*.conf 2>/dev/null")
-		o, err := box.Prikaz("opkg install --force-reinstall " + t + " 2>&1; e=$?; rm -f " + t + "; exit $e")
+		o, err := box.Prikaz(cekejNaOpkg + "opkg install --force-reinstall " + t + " 2>&1; e=$?; rm -f " + t + "; exit $e")
 		Reset()
 		if err != nil {
 			return "", errors.New("instalace balíku selhala: " + box.Zkrat(o))
@@ -452,7 +540,7 @@ func Nahraj(jmeno string, data []byte) (string, error) {
 		zprava := "Balík je nainstalovaný. " + box.Zkrat(o)
 		// balík přidal nebo změnil feed (např. softcam-feed-universal) → bez opkg update by jeho balíky nebyly vidět
 		if po, _ := box.Prikaz("ls /etc/opkg 2>/dev/null; md5sum /etc/opkg/*.conf 2>/dev/null"); po != pred {
-			if u, err := box.Prikaz("opkg update 2>&1"); err != nil {
+			if u, err := box.Prikaz(cekejNaOpkg + "opkg update 2>&1"); err != nil {
 				zprava += " Balík změnil zdroje balíků, ale opkg update skončil chybou: " + box.Zkrat(u)
 			} else {
 				zprava += " Balík přidal zdroj balíků – seznam je načtený znovu (opkg update)."

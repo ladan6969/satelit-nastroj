@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strconv"
 
 	"satelit-nastroj/web"
 )
@@ -132,6 +133,17 @@ func Pridej(m *http.ServeMux, h web.H) {
 		}
 		vysl(w, "", InstalujArchiv(v))
 	})
+	m.HandleFunc("/emu/stav", func(w http.ResponseWriter, r *http.Request) {
+		if !h.Smi(w, r) {
+			return
+		}
+		s, err := StavSoftcamuZjisti()
+		if err != nil {
+			h.Chyba(w, err)
+			return
+		}
+		h.JSN(w, s)
+	})
 	m.HandleFunc("/emu/seznam", func(w http.ResponseWriter, r *http.Request) {
 		if !h.Smi(w, r) {
 			return
@@ -164,6 +176,45 @@ func Pridej(m *http.ServeMux, h web.H) {
 		var q struct{ Cesta string }
 		if post(w, r, &q, 4096) {
 			vysl(w, "Soubor je vrácený do stavu před první změnou.", VratKonf(q.Cesta))
+		}
+	})
+	m.HandleFunc("/emu/zaloha", func(w http.ResponseWriter, r *http.Request) {
+		if !h.Smi(w, r) {
+			return
+		}
+		data, jm, err := ZalohaEmu()
+		if err != nil {
+			http.Error(w, err.Error(), 404)
+			return
+		}
+		w.Header().Set("Content-Type", "application/zip")
+		w.Header().Set("Content-Disposition", `attachment; filename="`+jm+`"`)
+		w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+		w.Write(data)
+	})
+	m.HandleFunc("/emu/obnovit", func(w http.ResponseWriter, r *http.Request) {
+		if !h.Smi(w, r) || r.Method != "POST" {
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, maxZipEmu+(1<<20))
+		f, _, err := r.FormFile("soubor")
+		if err != nil {
+			h.JSN(w, map[string]any{"chyba": "Soubor se nenahrál (max. 40 MB)."})
+			return
+		}
+		defer f.Close()
+		data, err := io.ReadAll(f)
+		if err != nil {
+			h.JSN(w, map[string]any{"chyba": "Soubor se nenahrál."})
+			return
+		}
+		t, err := ObnovEmu(data, r.URL.Query().Get("cil"))
+		vysl(w, t, err)
+	})
+	m.HandleFunc("/emu/smazat", func(w http.ResponseWriter, r *http.Request) {
+		var q struct{ Cesta string }
+		if post(w, r, &q, 4096) {
+			vysl(w, "Smazáno. Obsah zůstal v "+q.Cesta+".pred-e2studio – tlačítko Vrátit původní ho vrátí.", SmazKonf(q.Cesta))
 		}
 	})
 	m.HandleFunc("/emu/log", func(w http.ResponseWriter, r *http.Request) {

@@ -27,10 +27,14 @@ var reOdkaz = regexp.MustCompile(`FROM BOUQUET "([^"]+)"`)
 type Polozka struct {
 	Ref   string `json:"ref"`
 	Nazev string `json:"nazev"`
-	Popis string `json:"popis,omitempty"` // vlastní #DESCRIPTION (přejmenování)
-	Druh  string `json:"druh"`            // kanal | znacka | cislo (skryté volné číslo) | iptv | prehled | jine
-	Puvod string `json:"puvod,omitempty"` // název z lamedb (pro „vrátit původní název“)
-	Chybi bool   `json:"chybi,omitempty"` // kanál v lamedb není (po novém skenu zmizel)
+	Popis string `json:"popis,omitempty"`   // vlastní #DESCRIPTION (přejmenování)
+	Druh  string `json:"druh"`              // kanal | znacka | cislo (skryté volné číslo) | iptv | prehled | jine
+	Puvod string `json:"puvod,omitempty"`   // název z lamedb (pro „vrátit původní název“)
+	Chybi bool   `json:"chybi,omitempty"`   // kanál v lamedb není (po novém skenu zmizel)
+	Posk  string `json:"posk,omitempty"`    // poskytovatel z lamedb (řazení)
+	Poz   string `json:"poz,omitempty"`     // družice podle namespace (19,2°E, DVB-T…)
+	PozN  int    `json:"pozn,omitempty"`    // družice číselně pro řazení (desetiny stupně, západ záporně)
+	Vlast bool   `json:"vlastni,omitempty"` // kanál má vlastní picon z editoru
 }
 
 type PrehledInfo struct {
@@ -46,14 +50,15 @@ var edMu sync.Mutex
 var edLamedb struct {
 	nazvy     map[string]string
 	sluzby    []sluzba
-	fsPosk    string // poskytovatelé Fast Scanu bez mezer, malými písmeny, „|a|b“ (z nastavení přijímače)
+	posk      map[string]string // klíč|typ → poskytovatel
+	fsPosk    string            // poskytovatelé Fast Scanu bez mezer, malými písmeny, „|a|b“ (z nastavení přijímače)
 	fsNacteno bool
 }
 var edZalohovano bool // záloha už v tomto připojení proběhla
 
 func Reset() {
 	edMu.Lock()
-	edLamedb.nazvy, edLamedb.sluzby, edLamedb.fsPosk, edLamedb.fsNacteno, edZalohovano = nil, nil, "", false, false
+	edLamedb.nazvy, edLamedb.sluzby, edLamedb.posk, edLamedb.fsPosk, edLamedb.fsNacteno, edZalohovano = nil, nil, nil, "", false, false
 	edMu.Unlock()
 }
 
@@ -66,8 +71,16 @@ func edNactiLamedb() {
 	}
 	ld, _ := box.Prikaz("cat " + box.Etc() + "/lamedb 2>/dev/null")
 	n, s := kanaly.NazvyLamedb(ld), sluzbyLamedb(ld)
+	pk := map[string]string{}
+	for _, x := range s {
+		if x.Posk != "" {
+			if _, k, t, _ := rozeberRef(x.Ref); k != "" {
+				pk[k+"|"+t] = x.Posk
+			}
+		}
+	}
 	edMu.Lock()
-	edLamedb.nazvy, edLamedb.sluzby = n, s
+	edLamedb.nazvy, edLamedb.sluzby, edLamedb.posk = n, s, pk
 	edMu.Unlock()
 }
 
@@ -262,10 +275,140 @@ func edPrehled(soubor string) (map[string]any, error) {
 	}
 	edNactiLamedb()
 	edMu.Lock()
-	nazvy := edLamedb.nazvy
+	nazvy, posk := edLamedb.nazvy, edLamedb.posk
 	edMu.Unlock()
 	nazev, pol := prehledPolozky(t, nazvy)
+	doplnPolohu(pol, posk)
+	if v := maVlastni(); len(v) > 0 {
+		for i := range pol {
+			if j, err := jmenoPiconu(pol[i].Ref); err == nil && v[j] {
+				pol[i].Vlast = true
+			}
+		}
+	}
 	return map[string]any{"soubor": soubor, "nazev": nazev, "polozky": pol, "varovani": varovani(soubor)}, nil
+}
+
+// doplnPolohu: poskytovatel a družice ke kanálům (pro řazení a kontrolu)
+func doplnPolohu(pol []Polozka, posk map[string]string) {
+	for i := range pol {
+		if pol[i].Druh != "kanal" {
+			continue
+		}
+		_, k, t, _ := rozeberRef(pol[i].Ref)
+		pol[i].Posk = posk[k+"|"+t]
+		f := strings.Split(pol[i].Ref, ":")
+		if ns, err := strconv.ParseUint(f[6], 16, 32); err == nil {
+			pol[i].Poz, pol[i].PozN = druzice(ns >> 16)
+		}
+	}
+}
+
+func druzice(n uint64) (string, int) {
+	switch {
+	case n == 0xEEEE:
+		return "DVB-T", 9000
+	case n == 0xFFFF:
+		return "DVB-C", 9001
+	case n > 3600:
+		return "", 9002
+	case n > 1800:
+		return strings.Replace(fmt.Sprintf("%.1f°W", float64(3600-n)/10), ".", ",", 1), -int(3600 - n)
+	}
+	return strings.Replace(fmt.Sprintf("%.1f°E", float64(n)/10), ".", ",", 1), int(n)
+}
+
+// klicRef: odkaz bez názvu a velkými písmeny – pro hledání duplicit
+func klicRef(ref string) string {
+	f := strings.Split(strings.TrimSpace(ref), ":")
+	if len(f) > 10 {
+		f = f[:10]
+	}
+	return strings.ToUpper(strings.Join(f, ":"))
+}
+
+type KontrolaPrehledu struct {
+	Soubor    string `json:"soubor"`
+	Nazev     string `json:"nazev"`
+	Chybi     int    `json:"chybi"`
+	Duplicity int    `json:"duplicity"`
+	Kanalu    int    `json:"kanalu"`
+}
+
+// edKontrola: projde všechny přehledy (TV nebo rádio) – kanály, které v lamedb nejsou, a duplicity
+func edKontrola(druh string) ([]KontrolaPrehledu, error) {
+	pr, err := edPrehledy(druh)
+	if err != nil {
+		return nil, err
+	}
+	edNactiLamedb()
+	edMu.Lock()
+	nazvy := edLamedb.nazvy
+	edMu.Unlock()
+	out := []KontrolaPrehledu{}
+	for _, p := range pr {
+		t, _ := box.Prikaz("cat " + box.Etc() + "/" + p.Soubor + " 2>/dev/null")
+		_, pol := prehledPolozky(t, nazvy)
+		k := KontrolaPrehledu{Soubor: p.Soubor, Nazev: p.Nazev}
+		bylo := map[string]bool{}
+		for _, x := range pol {
+			if x.Druh != "kanal" && x.Druh != "iptv" {
+				continue
+			}
+			k.Kanalu++
+			if x.Chybi {
+				k.Chybi++
+			}
+			if r := klicRef(x.Ref); bylo[r] {
+				k.Duplicity++
+			} else {
+				bylo[r] = true
+			}
+		}
+		if k.Chybi > 0 || k.Duplicity > 0 {
+			out = append(out, k)
+		}
+	}
+	return out, nil
+}
+
+// edKopiruj přidá položky na konec jiného přehledu (co tam už je, se přeskočí)
+func edKopiruj(cil string, pol []Polozka) (string, error) {
+	c, err := cestaPrehledu(cil)
+	if err != nil {
+		return "", err
+	}
+	t, err := box.Prikaz("cat " + c)
+	if err != nil {
+		return "", errors.New("cílový přehled se nepodařilo načíst")
+	}
+	nazev, puv := prehledPolozky(t, nil)
+	if nazev == "" {
+		nazev = cil
+	}
+	ma := map[string]bool{}
+	for _, x := range puv {
+		ma[klicRef(x.Ref)] = true
+	}
+	n := 0
+	for _, x := range pol {
+		if x.Druh == "cislo" || x.Druh == "prehled" || !platnyRef(x.Ref) {
+			continue
+		}
+		if x.Druh != "znacka" && ma[klicRef(x.Ref)] {
+			continue
+		}
+		ma[klicRef(x.Ref)] = true
+		puv = append(puv, x)
+		n++
+	}
+	if n == 0 {
+		return "Všechny vybrané kanály už v přehledu „" + nazev + "“ jsou.", nil
+	}
+	if _, err := edUloz(cil, nazev, puv); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("Do přehledu „%s“ přidáno %d položek na konec. %s", nazev, n, edObnovSeznam()), nil
 }
 
 func edHledej(q string, radio bool) []sluzba {
@@ -337,7 +480,7 @@ func edZapis(cesta, obsah string) error {
 }
 
 func edObnovSeznam() string {
-	if strings.Contains(box.API("/web/servicelistreload?mode=2"), "True") {
+	if box.NactiSeznam("2") {
 		return "Přijímač seznam načetl."
 	}
 	return "Přijímač změny načte po restartu GUI (webové rozhraní neodpovědělo)."
@@ -608,6 +751,112 @@ func Pridej(m *http.ServeMux, h web.H) {
 			return
 		}
 		t, err := edSmaz(q.Druh, q.Soubor)
+		vysl(w, t, err)
+	})
+	m.HandleFunc("/ed/kontrola", func(w http.ResponseWriter, r *http.Request) {
+		if !smi(w, r) {
+			return
+		}
+		k, err := edKontrola(r.URL.Query().Get("druh"))
+		if err != nil {
+			jsn(w, map[string]any{"chyba": err.Error()})
+			return
+		}
+		jsn(w, map[string]any{"prehledy": k})
+	})
+	m.HandleFunc("/ed/kopirovat", func(w http.ResponseWriter, r *http.Request) {
+		if !smi(w, r) || r.Method != "POST" {
+			return
+		}
+		var q struct {
+			Cil     string
+			Polozky []Polozka
+		}
+		if json.NewDecoder(io.LimitReader(r.Body, 4<<20)).Decode(&q) != nil {
+			w.WriteHeader(400)
+			return
+		}
+		t, err := edKopiruj(q.Cil, q.Polozky)
+		vysl(w, t, err)
+	})
+	m.HandleFunc("/ed/picon", func(w http.ResponseWriter, r *http.Request) {
+		if !smi(w, r) {
+			return
+		}
+		if r.Method != "POST" {
+			data, err := CtiPicon(r.URL.Query().Get("ref"))
+			if err != nil {
+				http.Error(w, err.Error(), 404)
+				return
+			}
+			w.Header().Set("Content-Type", "image/png")
+			w.Header().Set("Cache-Control", "no-store")
+			w.Write(data)
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 12<<20)
+		if r.URL.Query().Get("smazat") == "1" {
+			var q struct{ Ref string }
+			if cti(r, &q) != nil {
+				w.WriteHeader(400)
+				return
+			}
+			t, err := SmazPicon(q.Ref)
+			vysl(w, t, err)
+			return
+		}
+		f, _, err := r.FormFile("soubor")
+		if err != nil {
+			jsn(w, map[string]any{"chyba": "Obrázek se nenahrál (max. 10 MB)."})
+			return
+		}
+		defer f.Close()
+		data, err := io.ReadAll(f)
+		if err != nil {
+			jsn(w, map[string]any{"chyba": "Obrázek se nenahrál."})
+			return
+		}
+		t, err := UlozPicon(r.FormValue("ref"), data)
+		vysl(w, t, err)
+	})
+	m.HandleFunc("/ed/zaloha", func(w http.ResponseWriter, r *http.Request) {
+		if !smi(w, r) {
+			return
+		}
+		data, jm, err := ZalohaKanalu()
+		if err != nil {
+			http.Error(w, err.Error(), 404)
+			return
+		}
+		w.Header().Set("Content-Type", "application/zip")
+		w.Header().Set("Content-Disposition", `attachment; filename="`+jm+`"`)
+		w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+		w.Write(data)
+	})
+	m.HandleFunc("/ed/obnovit", func(w http.ResponseWriter, r *http.Request) {
+		if !smi(w, r) || r.Method != "POST" {
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 4*maxKanaly+(1<<20))
+		f, _, err := r.FormFile("soubor")
+		if err != nil {
+			jsn(w, map[string]any{"chyba": "Soubor se nenahrál (max. 120 MB)."})
+			return
+		}
+		defer f.Close()
+		data, err := io.ReadAll(f)
+		if err != nil {
+			jsn(w, map[string]any{"chyba": "Soubor se nenahrál."})
+			return
+		}
+		t, err := ObnovKanaly(data)
+		vysl(w, t, err)
+	})
+	m.HandleFunc("/ed/vratitobnovu", func(w http.ResponseWriter, r *http.Request) {
+		if !smi(w, r) || r.Method != "POST" {
+			return
+		}
+		t, err := VratObnovu()
 		vysl(w, t, err)
 	})
 	m.HandleFunc("/ed/vratit", func(w http.ResponseWriter, r *http.Request) {

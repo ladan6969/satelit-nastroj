@@ -1,6 +1,8 @@
 // Úprava kanálů a terminál (17. 11. 2026) – používá T, $, jq, post z index.html
 (function () {
-  var ED = { druh: 'tv', prehledy: [], soubor: '', nazev: '', pol: [], puv: '', sel: -1, zmena: false };
+  var ED = { druh: 'tv', prehledy: [], soubor: '', nazev: '', pol: [], puv: '', sel: -1, vyb: {}, zmena: false };
+  function jen(i) { ED.sel = i; ED.vyb = {}; if (i >= 0) ED.vyb[i] = 1 }
+  function vybrane() { return Object.keys(ED.vyb).map(Number).filter(function (i) { return i < ED.pol.length }).sort(function (a, b) { return a - b }) }
   function el(t, c, tx) { var e = document.createElement(t); if (c) e.className = c; if (tx != null) e.textContent = tx; return e }
   function stav(t, c) { var s = $('eds'); s.className = c || 's'; s.textContent = t || '' }
   function stavJson() { return JSON.stringify({ n: $('edjm').value, p: ED.pol }) }
@@ -13,7 +15,7 @@
       var s = $('edp'); s.innerHTML = '';
       if (!d || d.chyba) { s.appendChild(el('option', '', (d && d.chyba) || 'Přehledy se nenačetly')); $('edw').hidden = true; return }
       ED.prehledy = d.prehledy || [];
-      ED.prehledy.forEach(function (p) { var o = el('option', '', p.nazev + ' (' + p.pocet + ')'); o.value = p.soubor; s.appendChild(o) });
+      ED.prehledy.forEach(function (p) { var o = el('option', '', p.nazev + ' (' + p.pocet + ')'); o.value = p.soubor; s.appendChild(o) }); $('edkr').hidden = true;
       if (!ED.prehledy.length) { s.appendChild(el('option', '', 'Žádný přehled')); $('edw').hidden = true; return }
       var c = vybrat || ED.soubor; if (c && ED.prehledy.some(function (p) { return p.soubor === c })) s.value = c;
       nactiPrehled(s.value)
@@ -24,9 +26,9 @@
     stav('Načítám…');
     fetch('/ed/prehled?t=' + T + '&soubor=' + encodeURIComponent(soubor)).then(function (r) { return r.json() }).then(function (d) {
       if (!d || d.chyba) { stav((d && d.chyba) || 'Přehled se nenačetl', 'err'); return }
-      ED.soubor = d.soubor; ED.pol = d.polozky || []; ED.sel = -1;
+      ED.soubor = d.soubor; ED.pol = d.polozky || []; jen(-1);
       $('edjm').value = d.nazev || ''; ED.puv = stavJson(); $('edw').hidden = false; $('edfs').textContent = d.varovani || ''; $('edfs').hidden = !d.varovani;
-      kresli(); oznac(); stav(''); hledej()
+      nabidkaKopie(); nabidkaZdroju(); kresli(); oznac(); stav(''); hledej(true)
     })
   }
 
@@ -34,33 +36,39 @@
     var u = $('edl'); u.innerHTML = ''; var n = 0, ukaz = $('edvc').checked;
     ED.pol.forEach(function (p, i) {
       if (p.druh === 'cislo') { n++; if (!ukaz) return }
-      var li = el('li', p.druh === 'znacka' ? 'zn' : p.druh === 'cislo' ? 'vc' : ''); if (i === ED.sel) li.className += ' sel';
+      var li = el('li', p.druh === 'znacka' ? 'zn' : p.druh === 'cislo' ? 'vc' : ''); if (ED.vyb[i]) li.className += ' sel';
       var h = el('span', 'h', '⋮⋮'); li.appendChild(h);
       li.appendChild(el('span', 'c', p.druh === 'znacka' ? '' : p.druh === 'cislo' ? String(n) : String(++n)));
       var nz = el('span', 'n', p.druh === 'cislo' ? 'volné číslo' : (p.druh === 'znacka' ? '— ' : '') + p.nazev + (p.druh === 'znacka' ? ' —' : ''));
       if (p.popis && p.puvod && p.popis !== p.puvod && p.druh === 'kanal') nz.appendChild(el('span', 'o', '(' + p.puvod + ')'));
       if (p.chybi) nz.appendChild(el('span', 'x', 'není v seznamu přijímače'));
       if (p.druh === 'iptv') nz.appendChild(el('span', 'o', 'IPTV'));
+      if (p.vlastni) nz.appendChild(el('span', 'o', '🖼 vlastní picon'));
       li.appendChild(nz);
       [['↑', -1, 'Výš'], ['↓', 1, 'Níž']].forEach(function (b) { var x = el('button', 'ib', b[0]); x.type = 'button'; x.title = b[2]; x.onclick = function (e) { e.stopPropagation(); posun(i, b[1]) }; li.appendChild(x) });
       var re = el('button', 'ib', '✎'); re.type = 'button'; re.title = 'Přejmenovat'; re.onclick = function (e) { e.stopPropagation(); prejmenuj(i) }; li.appendChild(re);
-      var de = el('button', 'ib', '✕'); de.type = 'button'; de.title = 'Odebrat z přehledu'; de.style.color = '#b3261e'; de.onclick = function (e) { e.stopPropagation(); ED.pol.splice(i, 1); if (ED.sel >= ED.pol.length) ED.sel = ED.pol.length - 1; kresli(); oznac() }; li.appendChild(de);
-      li.onclick = function () { ED.sel = ED.sel === i ? -1 : i; kresli() };
+      var de = el('button', 'ib', '✕'); de.type = 'button'; de.title = 'Odebrat z přehledu'; de.style.color = '#b3261e'; de.onclick = function (e) { e.stopPropagation(); ED.pol.splice(i, 1); jen(Math.min(ED.sel, ED.pol.length - 1)); kresli(); oznac() }; li.appendChild(de);
+      li.onclick = function (e) {
+        if (e.shiftKey && ED.sel >= 0) { var a = Math.min(ED.sel, i), b = Math.max(ED.sel, i); ED.vyb = {}; for (var k = a; k <= b; k++) if (ukaz || ED.pol[k].druh !== 'cislo') ED.vyb[k] = 1 }
+        else if (e.ctrlKey || e.metaKey) { if (ED.vyb[i]) delete ED.vyb[i]; else ED.vyb[i] = 1; ED.sel = i }
+        else if (ED.vyb[i] && vybrane().length === 1) jen(-1); else jen(i);
+        kresli()
+      };
       li.ondblclick = function () { prejmenuj(i) };
       h.draggable = true;
       h.ondragstart = function (e) { e.dataTransfer.setData('text/plain', String(i)); e.dataTransfer.effectAllowed = 'move'; li.classList.add('drag') };
       h.ondragend = function () { li.classList.remove('drag') };
       li.ondragover = function (e) { e.preventDefault(); li.classList.add('nad') };
       li.ondragleave = function () { li.classList.remove('nad') };
-      li.ondrop = function (e) { e.preventDefault(); li.classList.remove('nad'); var z = +e.dataTransfer.getData('text/plain'); if (isNaN(z) || z === i) return; var x = ED.pol.splice(z, 1)[0]; var c = z < i ? i - 1 : i; ED.pol.splice(c, 0, x); ED.sel = c; kresli(); oznac() };
+      li.ondrop = function (e) { e.preventDefault(); li.classList.remove('nad'); var z = +e.dataTransfer.getData('text/plain'); if (isNaN(z) || z === i) return; var x = ED.pol.splice(z, 1)[0]; var c = z < i ? i - 1 : i; ED.pol.splice(c, 0, x); jen(c); kresli(); oznac() };
       u.appendChild(li)
     });
     var k = ED.pol.filter(function (p) { return p.druh !== 'znacka' && p.druh !== 'cislo' }).length, vc = ED.pol.filter(function (p) { return p.druh === 'cislo' }).length;
-    $('edpo').textContent = k + ' kanálů'; $('edvcl').hidden = !vc; $('edvcn').textContent = vc;
+    $('edpo').textContent = pl(k, 'kanál', 'kanály', 'kanálů'); chyby(); $('edvcl').hidden = !vc; $('edvcn').textContent = vc;
     var s = u.querySelector('li.sel'); if (s) s.scrollIntoView({ block: 'nearest' })
   }
 
-  function posun(i, o) { var j = i + o; if (!$('edvc').checked) while (j >= 0 && j < ED.pol.length && ED.pol[j].druh === 'cislo') j += o; if (j < 0 || j >= ED.pol.length) return; var x = ED.pol[i]; ED.pol[i] = ED.pol[j]; ED.pol[j] = x; ED.sel = j; kresli(); oznac() }
+  function posun(i, o) { var j = i + o; if (!$('edvc').checked) while (j >= 0 && j < ED.pol.length && ED.pol[j].druh === 'cislo') j += o; if (j < 0 || j >= ED.pol.length) return; var x = ED.pol[i]; ED.pol[i] = ED.pol[j]; ED.pol[j] = x; jen(j); kresli(); oznac() }
 
   function prejmenuj(i) {
     var p = ED.pol[i];
@@ -72,25 +80,129 @@
     kresli(); oznac()
   }
 
-  function vloz(p) { var i = ED.sel >= 0 ? ED.sel + 1 : ED.pol.length; ED.pol.splice(i, 0, p); ED.sel = i; kresli(); oznac() }
+  function vloz(p) { var i = ED.sel >= 0 ? ED.sel + 1 : ED.pol.length; ED.pol.splice(i, 0, p); jen(i); kresli(); oznac() }
 
-  var htm = null;
-  function hledej() {
+  // ── převzato z e2 SAT Editoru: kontrola chyb, řazení, kopírování mezi přehledy, picony ──
+  function pl(n, a, b, c) { return n + ' ' + (n === 1 ? a : n >= 2 && n <= 4 ? b : c) }
+  function klicRef(r) { return r.split(':').slice(0, 10).join(':').toUpperCase() }
+  function duplicity() { var b = {}, out = []; ED.pol.forEach(function (p, i) { if (p.druh !== 'kanal' && p.druh !== 'iptv') return; var k = klicRef(p.ref); if (b[k]) out.push(i); else b[k] = 1 }); return out }
+  function chyby() {
+    var ch = ED.pol.filter(function (p) { return p.chybi }).length, du = duplicity().length, b = $('edch'); b.innerHTML = ''; b.hidden = !ch && !du; if (b.hidden) return;
+    if (ch) { b.appendChild(document.createTextNode(pl(ch, 'kanál už není', 'kanály už nejsou', 'kanálů už není') + ' v seznamu přijímače (po novém ladění zmizely) ')); var x = el('button', 'd', 'Odebrat chybějící'); x.type = 'button'; x.onclick = function () { ED.pol = ED.pol.filter(function (p) { return !p.chybi }); jen(-1); kresli(); oznac() }; b.appendChild(x) }
+    if (du) { b.appendChild(document.createTextNode((ch ? ' · ' : '') + pl(du, 'kanál je', 'kanály jsou', 'kanálů je') + ' v přehledu dvakrát ')); var y = el('button', 'd', 'Odebrat duplicity'); y.type = 'button'; y.onclick = function () { var d = {}; duplicity().forEach(function (i) { d[i] = 1 }); ED.pol = ED.pol.filter(function (p, i) { return !d[i] }); jen(-1); kresli(); oznac() }; b.appendChild(y) }
+  }
+  $('edsr').onchange = function () {
+    var t = this.value; this.value = ''; if (!t) return;
+    if (ED.pol.some(function (p) { return p.druh === 'cislo' }) && !confirm('Přehled má volná čísla Fast Scanu. Seřazení změní čísla kanálů a volná čísla přesune na konec úseků. Pokračovat?')) return;
+    var cmp = { az: function (a, b) { return a.nazev.localeCompare(b.nazev, 'cs') }, za: function (a, b) { return b.nazev.localeCompare(a.nazev, 'cs') },
+      posk: function (a, b) { return (a.posk || '\uffff').localeCompare(b.posk || '\uffff', 'cs') || a.nazev.localeCompare(b.nazev, 'cs') },
+      poz: function (a, b) { return (a.pozn == null ? 99999 : a.pozn) - (b.pozn == null ? 99999 : b.pozn) || a.nazev.localeCompare(b.nazev, 'cs') } }[t];
+    var out = [], usek = [], cisla = [];
+    var dal = function () { usek.sort(cmp); out = out.concat(usek, cisla); usek = []; cisla = [] };
+    ED.pol.forEach(function (p) { if (p.druh === 'znacka') { dal(); out.push(p) } else if (p.druh === 'cislo') cisla.push(p); else usek.push(p) }); dal();
+    ED.pol = out; jen(-1); kresli(); oznac(); stav('Seřazeno (oddělovače zůstaly na místě, řadí se mezi nimi). Ulož do přijímače.', 's')
+  };
+  function nabidkaKopie() {
+    var s = $('edkc'); s.innerHTML = ''; s.appendChild(el('option', '', 'Kopírovat vybrané do…')).value = '';
+    ED.prehledy.forEach(function (p) { if (p.soubor !== ED.soubor) { var o = el('option', '', p.nazev); o.value = p.soubor; s.appendChild(o) } })
+  }
+  $('edkc').onchange = function () {
+    var c = this.value, jm = this.options[this.selectedIndex].textContent; this.value = ''; if (!c) return;
+    var v = vybrane().map(function (i) { return ED.pol[i] }).filter(function (p) { return p.druh !== 'cislo' });
+    if (!v.length) { stav('Nejdřív vyber kanály (klik, Ctrl+klik, Shift+klik).', 'err'); return }
+    stav('Kopíruji…'); post('/ed/kopirovat', { Cil: c, Polozky: v }, function (d) { if (!d || d.chyba) { stav((d && d.chyba) || 'Program neodpovídá.', 'err'); return } stav(d.zprava, 'ok'); var z = ED.zmena; if (!z) edPrehledy(ED.soubor) })
+  };
+  $('edxv').onclick = function () { var v = vybrane(); if (!v.length) { stav('Nejdřív vyber kanály.', 'err'); return } var d = {}; v.forEach(function (i) { d[i] = 1 }); ED.pol = ED.pol.filter(function (p, i) { return !d[i] }); jen(-1); kresli(); oznac() };
+  var PI = null;
+  function piconUkaz() {
+    var im = $('edpim'); $('edpib').textContent = ''; im.hidden = false;
+    im.onerror = function () { im.hidden = true; $('edpib').textContent = 'Kanál zatím picon nemá.' };
+    im.src = '/ed/picon?t=' + T + '&ref=' + encodeURIComponent(PI.ref) + '&r=' + Date.now(); $('edpis').disabled = !PI.vlastni
+  }
+  $('edpc').onclick = function () {
+    var v = vybrane(); var p = v.length === 1 && ED.pol[v[0]];
+    if (!p || p.druh !== 'kanal') { stav('Vyber jeden kanál (ne oddělovač ani IPTV).', 'err'); return }
+    PI = p; $('edpin').textContent = 'Picon: ' + p.nazev; $('edpiz2').textContent = ''; $('edpi').hidden = false; piconUkaz()
+  };
+  $('edpiz').onclick = function () { $('edpi').hidden = true };
+  $('edpiv').onclick = function () { $('edpif').value = ''; $('edpif').click() };
+  $('edpif').onchange = function () {
+    var f = this.files[0], z = $('edpiz2'); if (!f || !PI) return; var fd = new FormData(); fd.append('soubor', f); fd.append('ref', PI.ref); z.className = 's'; z.textContent = 'Ukládám picon…';
+    fetch('/ed/picon?t=' + T, { method: 'POST', body: fd }).then(function (r) { return r.json() }).then(function (d) { z.className = !d || d.chyba ? 'err' : 'ok'; z.textContent = !d ? 'Program neodpovídá.' : (d.chyba || d.zprava); if (d && !d.chyba) { PI.vlastni = true; piconUkaz(); kresli() } }).catch(function () { z.className = 'err'; z.textContent = 'Program neodpovídá.' })
+  };
+  $('edpis').onclick = function () {
+    if (!PI || !confirm('Odebrat vlastní picon kanálu ' + PI.nazev + '?')) return; var z = $('edpiz2');
+    fetch('/ed/picon?t=' + T + '&smazat=1', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ Ref: PI.ref }) }).then(function (r) { return r.json() }).then(function (d) { z.className = !d || d.chyba ? 'err' : 'ok'; z.textContent = !d ? 'Program neodpovídá.' : (d.chyba || d.zprava); if (d && !d.chyba) { PI.vlastni = false; piconUkaz(); kresli() } }).catch(function () { z.className = 'err'; z.textContent = 'Program neodpovídá.' })
+  };
+  $('edkk').onclick = function () {
+    var b = $('edkr'); b.hidden = false; b.textContent = 'Kontroluji všechny přehledy…';
+    fetch('/ed/kontrola?t=' + T + '&druh=' + ED.druh).then(function (r) { return r.json() }).then(function (d) {
+      b.innerHTML = ''; if (!d || d.chyba) { b.textContent = (d && d.chyba) || 'Program neodpovídá.'; return }
+      if (!d.prehledy.length) { b.textContent = 'Všechny přehledy jsou v pořádku – žádné chybějící kanály ani duplicity.'; return }
+      b.appendChild(el('b', '', 'Přehledy s chybami (otevři a použij Odebrat chybějící / duplicity):'));
+      d.prehledy.forEach(function (p) { var r = el('div', ''); r.style.marginTop = '4px'; var a = el('button', 'd', 'Otevřít'); a.type = 'button'; a.style.padding = '2px 10px'; a.onclick = function () { if (!opust()) return; ED.zmena = false; $('edp').value = p.soubor; nactiPrehled(p.soubor) }; r.appendChild(a); r.appendChild(document.createTextNode(' ' + p.nazev + ' – ' + [p.chybi ? p.chybi + ' chybějících' : '', p.duplicity ? p.duplicity + ' duplicit' : ''].filter(Boolean).join(', ') + ' (z ' + p.kanalu + ')')); b.appendChild(r) })
+    }).catch(function () { b.textContent = 'Program neodpovídá.' })
+  };
+
+  // kanály k přidání: ze všech naladěných (lamedb), nebo z jiného přehledu (28. 11. 2026, uživatel: „co když chci do
+  // svého bouquetu přidat kanál z jiného bouquetu“) – i s vlastním názvem z toho přehledu
+  var htm = null, ZD = { soubor: '', pol: [] };
+  function bezDia(t) { return (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase() }
+  function nabidkaZdroju() {
+    var s = $('edzd'), c = s.value; s.innerHTML = ''; s.appendChild(el('option', '', 'Ze všech naladěných kanálů')).value = '';
+    ED.prehledy.forEach(function (p) { if (p.soubor !== ED.soubor) { var o = el('option', '', 'Z přehledu: ' + p.nazev + ' (' + p.pocet + ')'); o.value = p.soubor; s.appendChild(o) } });
+    s.value = c && ED.prehledy.some(function (p) { return p.soubor === c && c !== ED.soubor }) ? c : ''; if (!s.value) ZD = { soubor: '', pol: [] }
+  }
+  $('edzd').onchange = function () {
+    var c = this.value; ZD = { soubor: '', pol: [] }; if (!c) { hledej(); return }
+    $('edh').innerHTML = ''; $('edh').appendChild(el('li', 's', 'Načítám přehled…'));
+    fetch('/ed/prehled?t=' + T + '&soubor=' + encodeURIComponent(c)).then(function (r) { return r.json() }).then(function (d) {
+      if (!d || d.chyba) { $('edh').innerHTML = ''; $('edh').appendChild(el('li', 's', (d && d.chyba) || 'Přehled se nenačetl')); return }
+      ZD = { soubor: c, pol: (d.polozky || []).filter(function (p) { return p.druh === 'kanal' || p.druh === 'iptv' }) }; hledej(true)
+    })
+  };
+  function zobrazene() { var q = bezDia($('edq').value.trim()); return ZD.pol.filter(function (p) { return !q || bezDia(p.nazev).indexOf(q) >= 0 || bezDia(p.posk).indexOf(q) >= 0 }) }
+  // kanál už v přehledu je: neduplikovat, jen ho ukázat a vybrat
+  function jeTam(ref) {
+    var k = klicRef(ref), i = -1; ED.pol.forEach(function (p, j) { if (i < 0 && klicRef(p.ref) === k) i = j }); if (i < 0) return false;
+    jen(i); kresli(); stav('Tento kanál už v přehledu je (vybraný řádek ' + (i + 1) + ').', 's'); return true
+  }
+  function kopie(p) { return { ref: p.ref, nazev: p.nazev, popis: p.popis, puvod: p.puvod, druh: p.druh, posk: p.posk, poz: p.poz, pozn: p.pozn } }
+  function hledej(hned) {
     clearTimeout(htm); htm = setTimeout(function () {
-      fetch('/ed/hledat?t=' + T + '&druh=' + ED.druh + '&q=' + encodeURIComponent($('edq').value)).then(function (r) { return r.json() }).then(function (d) {
-        var u = $('edh'); u.innerHTML = ''; var v = (d && d.sluzby) || [];
+      var maji = {}; ED.pol.forEach(function (p) { maji[klicRef(p.ref)] = 1 }); var u = $('edh');
+      if (ZD.soubor) {
+        var v = zobrazene(); u.innerHTML = ''; $('edpv').hidden = !v.length; var nm = v.filter(function (p) { return !maji[klicRef(p.ref)] }).length; $('edpv').textContent = 'Přidat všechny zobrazené (' + nm + ')'; $('edpv').disabled = !nm;
         if (!v.length) { u.appendChild(el('li', 's', 'Nic nenalezeno')); return }
-        var maji = {}; ED.pol.forEach(function (p) { maji[p.ref.toUpperCase()] = 1 });
+        v.forEach(function (p) {
+          var li = el('li'); var b = el('button', 'ib', '+'); b.type = 'button'; b.title = 'Přidat do přehledu'; li.appendChild(b);
+          var n = el('span', 'n', p.nazev); if (p.posk) n.appendChild(el('span', 'o', p.posk)); if (p.druh === 'iptv') n.appendChild(el('span', 'o', 'IPTV')); if (maji[klicRef(p.ref)]) n.appendChild(el('span', 'o', '✓ v přehledu'));
+          li.appendChild(n); li.onclick = function () { if (jeTam(p.ref)) return; vloz(kopie(p)); hledej(true) }; u.appendChild(li)
+        });
+        return
+      }
+      $('edpv').hidden = true;
+      fetch('/ed/hledat?t=' + T + '&druh=' + ED.druh + '&q=' + encodeURIComponent($('edq').value)).then(function (r) { return r.json() }).then(function (d) {
+        u.innerHTML = ''; var v = (d && d.sluzby) || [];
+        if (!v.length) { u.appendChild(el('li', 's', 'Nic nenalezeno')); return }
         v.forEach(function (s) {
           var li = el('li'); var b = el('button', 'ib', '+'); b.type = 'button'; b.title = 'Přidat do přehledu'; li.appendChild(b);
-          var n = el('span', 'n', s.Nazev); if (s.Posk) n.appendChild(el('span', 'o', s.Posk)); if (maji[s.Ref.toUpperCase()]) n.appendChild(el('span', 'o', '✓ v přehledu'));
+          var n = el('span', 'n', s.Nazev); if (s.Posk) n.appendChild(el('span', 'o', s.Posk)); if (maji[klicRef(s.Ref)]) n.appendChild(el('span', 'o', '✓ v přehledu'));
           li.appendChild(n);
-          li.onclick = function () { vloz({ ref: s.Ref, nazev: s.Nazev, puvod: s.Nazev, druh: 'kanal' }); hledej() };
+          li.onclick = function () { if (jeTam(s.Ref)) return; vloz({ ref: s.Ref, nazev: s.Nazev, puvod: s.Nazev, druh: 'kanal', posk: s.Posk }); hledej(true) };
           u.appendChild(li)
         })
       })
-    }, 250)
+    }, hned ? 0 : 250)
   }
+  $('edpv').onclick = function () {
+    var maji = {}; ED.pol.forEach(function (p) { maji[klicRef(p.ref)] = 1 });
+    var v = zobrazene().filter(function (p) { var k = klicRef(p.ref); if (maji[k]) return false; maji[k] = 1; return true });
+    if (!v.length) { stav('Všechny zobrazené kanály už v přehledu jsou.', 's'); return }
+    var i = ED.sel >= 0 ? ED.sel + 1 : ED.pol.length; Array.prototype.splice.apply(ED.pol, [i, 0].concat(v.map(kopie)));
+    ED.vyb = {}; for (var k = i; k < i + v.length; k++) ED.vyb[k] = 1; ED.sel = i + v.length - 1; kresli(); oznac(); hledej(true);
+    stav('Přidáno ' + pl(v.length, 'kanál', 'kanály', 'kanálů') + '. Ulož do přijímače.', 's')
+  };
 
   $('edq').oninput = hledej;
   $('edvc').onchange = kresli;
@@ -118,6 +230,24 @@
     var p = ED.prehledy.filter(function (x) { return x.soubor === ED.soubor })[0]; if (!p) return;
     if (!confirm('Opravdu smazat přehled „' + p.nazev + '“ (' + p.pocet + ' kanálů)? Zůstane v záloze.')) return;
     post('/ed/smazat', { Druh: ED.druh, Soubor: ED.soubor }, function (d) { if (!d || d.chyba) { stav((d && d.chyba) || 'Program neodpovídá.', 'err'); return } ED.zmena = false; ED.soubor = ''; edPrehledy(); stav(d.zprava, 'ok') })
+  };
+  $('edzp').onclick = function () {
+    if (!opust()) return; stav('Připravuji ZIP se seznamem kanálů…');
+    fetch('/ed/zaloha?t=' + T).then(function (r) {
+      if (!r.ok) return r.text().then(function (t) { throw new Error(t) });
+      var jm = ((r.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/) || [])[1] || 'kanaly.zip';
+      return r.blob().then(function (b) { var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = jm; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove() }, 2000); stav('Uloženo do stažených souborů: ' + jm, 'ok') })
+    }).catch(function (x) { stav((x && x.message ? x.message.trim() : '') || 'Program neodpovídá.', 'err') })
+  };
+  $('edob').onclick = function () {
+    var f = $('edof').files[0]; if (!f) { stav('Vyber ZIP se seznamem kanálů.', 'err'); return }
+    if (!opust() || !confirm('Nahradit celý seznam kanálů v přijímači obsahem ' + f.name + '? Současný seznam se předtím zazálohuje (Vrátit obnovu).')) return;
+    var fd = new FormData(); fd.append('soubor', f); stav('Nahrávám seznam kanálů…'); var b = this; b.disabled = true;
+    fetch('/ed/obnovit?t=' + T, { method: 'POST', body: fd }).then(function (r) { return r.json() }).then(function (d) { b.disabled = false; if (!d || d.chyba) { stav((d && d.chyba) || 'Program neodpovídá.', 'err'); return } ED.zmena = false; ED.soubor = ''; edPrehledy(); stav(d.zprava, 'ok') }).catch(function () { b.disabled = false; stav('Program neodpovídá.', 'err') })
+  };
+  $('edov').onclick = function () {
+    if (!opust() || !confirm('Vrátit seznam kanálů do stavu před poslední obnovou z počítače?')) return;
+    post('/ed/vratitobnovu', {}, function (d) { if (!d || d.chyba) { stav((d && d.chyba) || 'Program neodpovídá.', 'err'); return } ED.zmena = false; ED.soubor = ''; edPrehledy(); stav(d.zprava, 'ok') })
   };
   $('edz').onclick = function () {
     if (!confirm('Vrátit všechny přehledy do stavu před první úpravou od připojení k přijímači?')) return;

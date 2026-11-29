@@ -58,7 +58,17 @@ func TestHostovane(t *testing.T) {
 	puvodni := hostovaneURL
 	defer func() { hostovaneURL = puvodni }()
 	hostovaneURL = s.URL
+	puvID, puvSk := klicID, klicSkryty
+	defer func() { klicID, klicSkryty = puvID, puvSk }()
+	klicID, klicSkryty = "", ""
+	if _, as := hostovane(); as != nil {
+		t.Fatal("bez klíče se velikosti z ladan.cz nemají nabízet")
+	}
+	klicID, klicSkryty = "1", "00112233445566778899aabbccddeeff"
 	tag, as := hostovane()
+	if len(as) == 1 && !as[0].hostovany {
+		t.Fatal("balík z ladan.cz musí mít příznak hostovaný")
+	}
 	if tag != "2026-11-09" || len(as) != 1 {
 		t.Fatalf("%q %d", tag, len(as))
 	}
