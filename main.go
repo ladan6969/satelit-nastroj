@@ -13,6 +13,7 @@ import (
 	"satelit-nastroj/aktualizace"
 	"satelit-nastroj/balicky"
 	"satelit-nastroj/box"
+	"satelit-nastroj/disky"
 	"satelit-nastroj/editor"
 	"satelit-nastroj/fastscan"
 	"satelit-nastroj/image"
@@ -50,6 +51,8 @@ func pripojeno(w http.ResponseWriter, h web.H) {
 		h.Chyba(w, err)
 		return
 	}
+	i["obraz"] = box.ZjistiObraz()   // OBRAZ_V1: profil image hned při připojení
+	i["klic"] = box.KlicVPrijimaci() // KLIC_V1: false → okno nabídne uložení klíče
 	h.JSN(w, i)
 }
 
@@ -120,8 +123,8 @@ func main() {
 				jsn(w, map[string]any{"chyba": "Root v přijímači zatím nemá heslo (nově nahraný image) a SSH bez hesla nepustí. Nastav heslo níže – program ho nastaví přes telnet a připojí se.", "telnet": true})
 				return
 			}
-			if errors.Is(err, box.ErrHeslo) {
-				h.Chyba(w, errors.New("Přijímač odmítl heslo – je zadané špatně. Zadej heslo uživatele root."))
+			if errors.Is(err, box.ErrHeslo) { // HESLO_NAVOD_V1: s návodem, jak heslo nastavit ovladačem
+				jsn(w, map[string]any{"chyba": "Přijímač odmítl heslo – je zadané špatně. Zadej heslo uživatele root, nebo když ho nikdo nezná, nastav nové ovladačem podle návodu níže.", "heslo": true, "navod": box.Navod(box.ObrazZWebu(ip.String()))})
 				return
 			}
 			h.Chyba(w, err)
@@ -152,6 +155,87 @@ func main() {
 		}
 		bezi, v := box.Pomocnik()
 		jsn(w, map[string]any{"bezi": bezi, "verze": v, "aktualni": box.PomocnikVerze, "nainstalovany": box.PomocnikNainstalovany()})
+	})
+	m.HandleFunc("/restart", func(w http.ResponseWriter, r *http.Request) { // RESTART_V1: restart GUI / přijímače
+		if !smi(w, r) {
+			return
+		}
+		if r.Method == "POST" {
+			var q struct {
+				Co     string
+				Presto bool
+			}
+			if cti(r, &q) != nil || (q.Co != "gui" && q.Co != "box") {
+				w.WriteHeader(400)
+				return
+			}
+			if _, _, ok := box.Udaje(); !ok {
+				h.Chyba(w, box.ErrNepripojeno)
+				return
+			}
+			if !q.Presto && box.Nahrava() {
+				jsn(w, map[string]any{"nahrava": true})
+				return
+			}
+			if !box.Restartuj(q.Co) {
+				h.Chyba(w, errors.New("restart už běží"))
+				return
+			}
+		}
+		jsn(w, box.Restart())
+	})
+	m.HandleFunc("/klic", func(w http.ResponseWriter, r *http.Request) { // KLIC_V1: klíč počítače v přijímači
+		if !smi(w, r) {
+			return
+		}
+		if r.Method == "POST" {
+			var q struct{ Co string }
+			if cti(r, &q) != nil || (q.Co != "ulozit" && q.Co != "odebrat") {
+				w.WriteHeader(400)
+				return
+			}
+			var err error
+			if q.Co == "ulozit" {
+				err = box.UlozKlic()
+			} else {
+				err = box.OdeberKlic()
+			}
+			if err != nil {
+				h.Chyba(w, err)
+				return
+			}
+		}
+		if _, _, ok := box.Udaje(); !ok {
+			h.Chyba(w, box.ErrNepripojeno)
+			return
+		}
+		jsn(w, map[string]any{"ulozeny": box.KlicVPrijimaci()})
+	})
+	m.HandleFunc("/pin", func(w http.ResponseWriter, r *http.Request) { // PIN_V1: rodičovský zámek a PIN nastavení
+		if !smi(w, r) {
+			return
+		}
+		if _, _, ok := box.Udaje(); !ok {
+			h.Chyba(w, box.ErrNepripojeno)
+			return
+		}
+		if r.Method == "POST" {
+			var q struct{ Co, Pin string }
+			if cti(r, &q) != nil {
+				w.WriteHeader(400)
+				return
+			}
+			if err := box.PinZmen(q.Co, q.Pin); err != nil {
+				h.Chyba(w, err)
+				return
+			}
+		}
+		p, err := box.PinZjisti()
+		if err != nil {
+			h.Chyba(w, err)
+			return
+		}
+		jsn(w, p)
 	})
 	m.HandleFunc("/heslo/zmena", func(w http.ResponseWriter, r *http.Request) {
 		var q struct{ Stare, Nove string }
@@ -303,6 +387,7 @@ func main() {
 	soubory.Pridej(m, h)
 	balicky.Pridej(m, h)
 	presun.Pridej(m, h)
+	disky.Pridej(m, h) // DISKY_V1
 	tunery.Pridej(m, h)
 	image.Pridej(m, h)
 	m.HandleFunc("/web/", func(w http.ResponseWriter, r *http.Request) { // skripty a styly – jen soubory z programu

@@ -21,11 +21,14 @@ type SlozkaEmu struct {
 }
 
 const hledejEmu = `for p in /proc/[0-9]*; do
- n=$(tr '\0' '\n' < $p/cmdline 2>/dev/null); case "$(basename "$(echo "$n" | head -1)")" in oscam*|ncam*)
-  d=$(echo "$n" | grep -A1 -E '^(-c|--config-dir)$' | tail -1); case "$d" in ""|-*) d=$(echo "$n" | sed -n 's/^--config-dir=//p;s/^-c//p' | head -1);; esac
+ n=$(tr '\0' '\n' < $p/cmdline 2>/dev/null); case "$(basename "$(echo "$n" | head -n 1)")" in oscam*|ncam*)
+  d=$(echo "$n" | grep -A1 -E '^(-c|--config-dir)$' | tail -1); case "$d" in ""|-*) d=$(echo "$n" | sed -n 's/^--config-dir=//p;s/^-c//p' | head -n 1);; esac
   [ -n "$d" ] && echo "B $d";; esac
 done
-for f in $(find /etc/tuxbox /etc /usr/keys /var/keys /var/tuxbox -maxdepth 3 \( -name oscam.conf -o -name ncam.conf -o -name CCcam.cfg \) 2>/dev/null | head -20); do echo "N $(dirname $f)"; done
+for f in /etc/init.d/softcam.* /etc/init.d/cardserver.*; do [ -f "$f" ] || continue; case "$f" in *.None) continue;; esac
+ d=$(tr ' \t' '\n\n' < "$f" | grep -A1 -E '^(-c|--config-dir)$' | grep -vE '^(-c|--config-dir|--)$' | head -n 1); case "$d" in /*) echo "N $d";; esac
+done
+for f in $(find /etc/tuxbox /etc /usr/keys /var/keys /var/tuxbox -maxdepth 3 \( -name oscam.conf -o -name ncam.conf -o -name CCcam.cfg \) 2>/dev/null | head -n 20); do echo "N $(dirname $f)"; done
 true`
 
 var reSoubor = regexp.MustCompile(`^[A-Za-z0-9._+-]{1,80}$`)
@@ -55,7 +58,7 @@ func Konfigurace() ([]SlozkaEmu, error) {
 	out := []SlozkaEmu{}
 	for _, d := range poradi {
 		s := SlozkaEmu{Cesta: d, Bezi: bezi[d], Soubory: []string{}}
-		l, _ := box.Prikaz(`cd "` + d + `" && for f in *; do [ -f "$f" ] && echo "$f"; done | head -80`)
+		l, _ := box.Prikaz(`cd "` + d + `" && for f in *; do [ -f "$f" ] && echo "$f"; done | head -n 80`)
 		for _, f := range strings.Fields(l) {
 			if reSoubor.MatchString(f) && !strings.HasSuffix(f, ".pred-e2studio") && !strings.HasSuffix(f, ".e2s-part") {
 				s.Soubory = append(s.Soubory, f)
@@ -69,7 +72,7 @@ func Konfigurace() ([]SlozkaEmu, error) {
 
 // logEmu: cesta k logu podle „logfile =“ v oscam.conf/ncam.conf (0 = vypnutý)
 func logEmu(d string) string {
-	o, _ := box.Prikaz(`grep -hiE '^[[:space:]]*logfile[[:space:]]*=' "` + d + `/oscam.conf" "` + d + `/ncam.conf" 2>/dev/null | head -1 | cut -d= -f2-`)
+	o, _ := box.Prikaz(`grep -hiE '^[[:space:]]*logfile[[:space:]]*=' "` + d + `/oscam.conf" "` + d + `/ncam.conf" 2>/dev/null | head -n 1 | cut -d= -f2-`)
 	o = strings.TrimSpace(strings.SplitN(o, ";", 2)[0])
 	switch {
 	case o == "0" || strings.EqualFold(o, "stdout") || strings.EqualFold(o, "syslog"):

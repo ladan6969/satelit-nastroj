@@ -34,6 +34,8 @@ n() {
 }
 n userbouquet.SkylinkCzechRepublic.tv "` + cz + `"
 n userbouquet.SkylinkSlovakRepublic.tv "` + sk + `"
+n userbouquet.SkylinkCZ.tv "` + cz + `"
+n userbouquet.SkylinkSK.tv "` + sk + `"
 [ $Z = 1 ] && wget -q -O /dev/null "http://127.0.0.1/web/servicelistreload?mode=2"
 exit 0
 `
@@ -75,7 +77,8 @@ func VratNazvy() (string, error) {
 	}
 	o, err := box.Prikaz(cronHledej + `
 if [ -n "$C" ] && [ -f "$C" ]; then grep -v canalplus-nazvy "$C" > "$C.new"; chmod 600 "$C.new"; mv "$C.new" "$C"; fi
-rm -f ` + Skript + "\n" + vrat("userbouquet.SkylinkCzechRepublic.tv", "Skylink Czech Republic") + vrat("userbouquet.SkylinkSlovakRepublic.tv", "Skylink Slovak Republic") + `wget -q -O /dev/null "http://127.0.0.1/web/servicelistreload?mode=2"; echo HOTOVO`)
+rm -f ` + Skript + "\n" + vrat("userbouquet.SkylinkCzechRepublic.tv", "Skylink Czech Republic") + vrat("userbouquet.SkylinkSlovakRepublic.tv", "Skylink Slovak Republic") +
+		vrat("userbouquet.SkylinkCZ.tv", "Skylink CZ") + vrat("userbouquet.SkylinkSK.tv", "Skylink SK") + `wget -q -O /dev/null "http://127.0.0.1/web/servicelistreload?mode=2"; echo HOTOVO`)
 	if err != nil || !strings.Contains(o, "HOTOVO") {
 		return "", errors.New("vrácení se nepovedlo: " + strings.TrimSpace(o))
 	}
@@ -85,7 +88,8 @@ rm -f ` + Skript + "\n" + vrat("userbouquet.SkylinkCzechRepublic.tv", "Skylink C
 // ── Fast Scan ────────────────────────────────────────────────────────────
 var Spani = time.Sleep
 
-const fsCas = `stat -c %Y /etc/enigma2/userbouquet.SkylinkCzechRepublic.tv /etc/enigma2/userbouquet.SkylinkSlovakRepublic.tv 2>/dev/null; true`
+// OBRAZY_V1: openATV userbouquet.SkylinkCzechRepublic.tv, OpenPLi userbouquet.SkylinkCZ.tv
+const fsCas = `stat -c %Y /etc/enigma2/userbouquet.SkylinkCzechRepublic.tv /etc/enigma2/userbouquet.SkylinkSlovakRepublic.tv /etc/enigma2/userbouquet.SkylinkCZ.tv /etc/enigma2/userbouquet.SkylinkSK.tv 2>/dev/null; true`
 
 func casPrehledu() int64 {
 	c := fsCas
@@ -179,7 +183,7 @@ func Instaluj(provider string, p *prubeh.Prubeh) error {
 	if box.Nahrava() {
 		return errors.New("přijímač právě nahrává, Fast Scan doinstaluj až po skončení nahrávání")
 	}
-	o, _ := box.Prikaz(`grep -E '^config\.Nims\.[0-9]+\..*(=235$|\.235\.)' /etc/enigma2/settings | head -1 | cut -d. -f3`)
+	o, _ := box.Prikaz(`grep -E '^config\.Nims\.[0-9]+\..*(=235$|\.235\.)' /etc/enigma2/settings | head -n 1 | cut -d. -f3`)
 	tuner := strings.TrimSpace(o)
 	if !regexp.MustCompile(`^[0-9]+$`).MatchString(tuner) {
 		return errors.New("v přijímači není nastavená družice 23,5°E, Fast Scan pro CANAL+ by nefungoval")
@@ -190,6 +194,10 @@ func Instaluj(provider string, p *prubeh.Prubeh) error {
 		return errors.New("Fast Scan se nepodařilo nainstalovat: " + box.Zkrat(o))
 	}
 	p.Zapis("Fast Scan je nainstalovaný.")
+	// OBRAZY_V1: OpenPLi zná poskytovatele pod krátkými jmény
+	o, _ = box.Prikaz(`f=$(ls /usr/lib/enigma2/python/Plugins/SystemPlugins/FastScan/plugin.py* 2>/dev/null | head -n 1); [ -n "$f" ] && ! grep -aq "Skylink Czech Republic" "$f" && grep -aq "Skylink CZ" "$f" && echo kratke; true`)
+	fsKratke = strings.Contains(o, "kratke")
+	jmeno = JmenoProPlugin(jmeno)
 	// stejným restartem GUI se načte i pomocník E2 Studia (Fast Scan pak běží ~30 s bez uspání)
 	if err := box.NahrajPomocnika(); err == nil {
 		p.Zapis("Spolu s ním se nahrál pomocník E2 Studia (rychlý Fast Scan bez uspání).")

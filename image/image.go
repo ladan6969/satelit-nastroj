@@ -157,31 +157,33 @@ type NepDisk struct {
 	MB  int64  `json:"mb"`
 }
 
-const infoSkript = `grep -hE '^(machinemake|box_type|brandoem)=' /etc/image-version 2>/dev/null
+// infoSkript: OBRAZY_V1 – i OpenPLi (bez /etc/image-version, /boot nepřipojený): box.IVInfo, box.BootNajdi
+var infoSkript = box.IVInfo + box.BootNajdi + `grep -hE '^(machinemake|box_type|brandoem)=' /etc/image-version 2>/dev/null
+[ -f /etc/image-version ] || sed -n "s/^\(machinebuild\|brand\)=['\"]\{0,1\}\([^'\"]*\).*/\1=\2/p" /usr/lib/enigma.info 2>/dev/null | sed 's/^machinebuild=/machinemake=/; s/^brand=/brandoem=/'
 echo "host=$(cat /etc/hostname 2>/dev/null)"
 command -v ofgwrite >/dev/null && echo ofg=1
-A=$(cat /boot/STARTUP 2>/dev/null)
-for f in /boot/STARTUP_[0-9]*; do [ -f "$f" ] || continue; n=${f##*_}; case "$n" in *[!0-9]*) continue;; esac
- r=$(grep -o 'root=[^ ]*' "$f" | head -1 | cut -d= -f2-); sd=$(grep -o 'rootsubdir=[^ ]*' "$f" | head -1 | cut -d= -f2-)
- k=$(grep -o 'kernel[0-9]*' "$f" | head -1); akt=0; [ "$(cat "$f")" = "$A" ] && akt=1
+A=$(cat $B/STARTUP 2>/dev/null)
+for f in $B/STARTUP_[0-9]*; do [ -f "$f" ] || continue; n=${f##*_}; case "$n" in *[!0-9]*) continue;; esac
+ r=$(grep -o 'root=[^ ]*' "$f" | head -n 1 | cut -d= -f2-); sd=$(grep -o 'rootsubdir=[^ ]*' "$f" | head -n 1 | cut -d= -f2-)
+ k=$(grep -o 'kernel[0-9]*' "$f" | head -n 1); akt=0; [ "$(cat "$f")" = "$A" ] && akt=1
  iv=; odp=
- if [ $akt = 1 ]; then iv=/etc/image-version
+ if [ $akt = 1 ]; then iv=/
  else
-  mp=$(grep "^$r " /proc/mounts | head -1 | cut -d' ' -f2)
+  mp=$(grep "^$r " /proc/mounts | head -n 1 | cut -d' ' -f2)
   # sloty v podsložkách jednoho oddílu (rootsubdir=linuxrootfsN): oddíl připojený jako / ukazuje jen podsložku běžícího
   # slotu – jiný slot je vidět jen po samostatném připojení (28. 11.: slot 1 se ukazoval prázdný, když běžel slot 2)
   [ -n "$sd" ] && [ "$mp" = / ] && mp=""
   t=$(blkid "$r" 2>/dev/null | grep -o ' TYPE="[^"]*"' | cut -d'"' -f2)
   if [ -z "$mp" ] && [ -b "$r" ] && [ -n "$t" ]; then mkdir -p /tmp/e2s-slot && { mount -t "$t" -o ro "$r" /tmp/e2s-slot 2>/dev/null || mount -t "$t" "$r" /tmp/e2s-slot 2>/dev/null; } && mp=/tmp/e2s-slot && odp=1; fi
-  [ -n "$mp" ] && iv="$mp/$sd/etc/image-version"
+  [ -n "$mp" ] && iv="$mp/$sd"
  fi
  o=
- if [ -n "$iv" ] && [ -f "$iv" ]; then o="$(grep -h '^distro=' "$iv" | cut -d= -f2) $(grep -h '^imageversion=' "$iv" | cut -d= -f2)|$(grep -hE '^(imagebuild|build)=' "$iv" | head -1 | cut -d= -f2)"
- elif [ -n "$iv" ] && [ -d "${iv%/etc/image-version}/etc" ]; then o="neznámý image|"; fi
+ if [ -n "$iv" ]; then o=$(ivinfo "${iv%/}"); [ -z "$o" ] && [ -d "${iv%/}/etc" ] && o="neznámý image|"; fi
  [ "$odp" = 1 ] && umount /tmp/e2s-slot 2>/dev/null
  echo "slot=$n|$akt|$k $r${sd:+ $sd}|$o"
 done
 rmdir /tmp/e2s-slot 2>/dev/null
+` + box.BootKonec + `
 # disky: všechno skutečné (/dev/…) připojené pod /media, s typem souborového systému; nep= zasunuté, ale nepřipojené
 # (uživatel 28. 11.: „nejde nahrát img, protože nevidí flashku“ – flashka NTFS, image ji nepřipojil)
 for d in $(awk '$1 ~ /^\/dev\// && $2 ~ /^\/media\// && $2 !~ /^\/media\/autofs/ {print $2}' /proc/mounts | sort -u); do
@@ -439,7 +441,7 @@ func RozeberBox(cesta string) (*Rozbor, error) {
 		return nil, err
 	}
 	r.Zdroj, r.Zip, r.Nazev = "box", cesta, path.Base(cesta)
-	v, _ := box.Prikaz("unzip -p '" + cesta + "' '" + path.Join(r.Slozka, "imageversion") + "' 2>/dev/null | head -c 2000")
+	v, _ := box.Prikaz("unzip -p '" + cesta + "' '" + path.Join(r.Slozka, "imageversion") + "' 2>/dev/null | head -n 40")
 	r.Verze = strings.TrimSpace(v)
 	return dokonci(r)
 }
@@ -717,9 +719,10 @@ func SpustSlot(n int) error {
 // prepniSlot: /boot/STARTUP = STARTUP_<n>, ověřit, teprve pak restart (28. 11.: dřív běžel celý řetězec i s „echo OK“
 // na pozadí → prázdná odpověď, „přepnutí slotu se nepovedlo“ a přijímač se nerestartoval)
 func prepniSlot(n int) error {
-	o, _ := box.Prikaz(fmt.Sprintf(`f=/boot/STARTUP_%d; [ -f $f ] || { echo CHYBI; exit 0; }
-grep -q " /boot " /proc/mounts && mount -o remount,rw /boot 2>/dev/null
-cp $f /boot/STARTUP 2>&1 && sync && cmp -s $f /boot/STARTUP && echo E2S_OK`, n))
+	o, _ := box.Prikaz("rw=1\n" + box.BootNajdi + fmt.Sprintf(`f=$B/STARTUP_%d; [ -f $f ] || { echo CHYBI; `+box.BootKonec+` exit 0; }
+grep -q " $B " /proc/mounts && mount -o remount,rw $B 2>/dev/null
+cp $f $B/STARTUP 2>&1 && sync && cmp -s $f $B/STARTUP && echo E2S_OK
+`, n) + box.BootKonec)
 	switch {
 	case strings.Contains(o, "CHYBI"):
 		return fmt.Errorf("přijímač nemá /boot/STARTUP_%d", n)

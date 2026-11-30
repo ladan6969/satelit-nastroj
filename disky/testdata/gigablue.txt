@@ -1,0 +1,57 @@
+D|mmcblk0|7733248|0|||/sys/devices/platform/rdb/f03e0200.sdhci/mmc_host/mmc1/mmc1:0001/block/mmcblk0|0
+P|mmcblk0|mmcblk0p1|6144
+P|mmcblk0|mmcblk0p10|1079296
+P|mmcblk0|mmcblk0p2|8192
+P|mmcblk0|mmcblk0p3|32768
+P|mmcblk0|mmcblk0p4|16384
+P|mmcblk0|mmcblk0p5|3276800
+P|mmcblk0|mmcblk0p6|16384
+P|mmcblk0|mmcblk0p7|1638400
+P|mmcblk0|mmcblk0p8|16384
+P|mmcblk0|mmcblk0p9|1638400
+D|sda|976773168|0|ATA |WDC WD5000BEVT-2|/sys/devices/platform/rdb/f045a000.sata/ata2/host1/target1:0:0/1:0:0:0/block/sda|1
+P|sda|sda1|976752000
+B|/dev/sda1: UUID="a1d89731-0500-422f-b4cc-d6fe42ce5b36" BLOCK_SIZE="4096" TYPE="ext4"
+B|/dev/mmcblk0p1: SEC_TYPE="msdos" UUID="CB44-6994" BLOCK_SIZE="512" TYPE="vfat" PARTLABEL="boot" PARTUUID="4bc8dd8c-f310-4c13-83cf-86710158ca8c"
+B|/dev/mmcblk0p5: UUID="dac950ac-8142-43f2-af83-1c93cc98d7c8" BLOCK_SIZE="4096" TYPE="ext4" PARTLABEL="rootfs1" PARTUUID="a06ec0cf-0a14-4288-b95e-90642378e5f4"
+B|/dev/mmcblk0p10: UUID="a6bbfe38-2469-42a1-b1e0-615526b99f60" TYPE="swap" PARTLABEL="swap" PARTUUID="6b0e5eda-3f6b-4166-beed-ed1accbebebe"
+B|/dev/mmcblk0p7: UUID="6c082fc5-7e98-4c1a-93ba-dae08e64e1ed" BLOCK_SIZE="4096" TYPE="ext4" PARTLABEL="rootfs2" PARTUUID="0035d4da-5f00-4c7d-8fd2-9034549c0038"
+B|/dev/mmcblk0p2: PARTLABEL="splash" PARTUUID="ebc7c8c6-1de3-4326-98ba-d3f11570ea3a"
+B|/dev/mmcblk0p3: PARTLABEL="rescue" PARTUUID="75303635-9e98-453a-a7e2-6a635867104e"
+B|/dev/mmcblk0p4: PARTLABEL="kernel1" PARTUUID="d6d34aa5-77f9-4c96-b565-2c63bc0e6108"
+B|/dev/mmcblk0p6: PARTLABEL="kernel2" PARTUUID="d5c8e753-b48d-46ed-a69b-9f94b41a467f"
+B|/dev/mmcblk0p8: PARTLABEL="kernel3" PARTUUID="8ccffd06-ff18-4123-af31-884fa8b509b2"
+B|/dev/mmcblk0p9: PARTLABEL="rootfs3" PARTUUID="6ad60791-78b9-466f-9f4b-b2700db417f4"
+M|/dev/root / ext4 rw,relatime,nodelalloc,data=journal 0 0
+M|devtmpfs /dev devtmpfs rw,relatime,size=444712k,nr_inodes=111178,mode=755 0 0
+M|proc /proc proc rw,relatime 0 0
+M|sysfs /sys sysfs rw,relatime 0 0
+M|debugfs /sys/kernel/debug debugfs rw,relatime 0 0
+M|tmpfs /media tmpfs rw,relatime,size=64k 0 0
+M|/dev/mmcblk0p1 /boot vfat rw,relatime,fmask=0022,dmask=0022,codepage=437,iocharset=iso8859-1,shortname=mixed,errors=remount-ro 0 0
+M|tmpfs /var/volatile tmpfs rw,relatime 0 0
+M|/dev/sda1 /media/hdd ext4 rw,relatime,data=ordered 0 0
+M|devpts /dev/pts devpts rw,relatime,gid=5,mode=620 0 0
+M|none /dev/shm tmpfs rw,relatime 0 0
+M|nfsd /proc/fs/nfsd nfsd rw,relatime 0 0
+M|fusectl /sys/fs/fuse/connections fusectl rw,relatime 0 0
+M|/etc/auto.network /media/autofs autofs rw,relatime,fd=7,pgrp=2528,timeout=5,minproto=5,maxproto=5,indirect 0 0
+S|Filesystem           1024-blocks    Used Available Capacity Mounted on
+S|/dev/root              1579844    749436    732104  51% /
+S|devtmpfs                444712        80    444632   0% /dev
+S|tmpfs                       64         0        64   0% /media
+S|/dev/mmcblk0p1            3050         8      3042   0% /boot
+S|tmpfs                   453064     54928    398136  12% /var/volatile
+S|/dev/sda1            480565408 451879328  28669696  94% /media/hdd
+S|none                    453064         0    453064   0% /dev/shm
+F|/dev/mmcblk0p1		/boot		auto		defaults				1  1
+F|rootfs			/		auto		defaults				1  1
+F|proc			/proc		proc		defaults				0  0
+F|devpts			/dev/pts	devpts		mode=0620,gid=5				0  0
+F|usbdevfs		/proc/bus/usb	usbdevfs	noauto					0  0
+F|tmpfs			/var/volatile	tmpfs		defaults				0  0
+F|none			/dev/shm		tmpfs		defaults,rw				0  0
+F|/dev/mmcblk0p10 none swap defaults 0 0
+F|UUID=a1d89731-0500-422f-b4cc-d6fe42ce5b36 /media/hdd auto defaults 0 0
+W|/dev/mmcblk0p10                         partition	539644	892	-1
+C|root=/dev/mmcblk0p5 rootwait rw rootflags=data=journal libata.force=1:3.0G,2:3.0G,3:3.0G coherent_poll=2M vmalloc=525m bmem=529m@491m bmem=608m@2464m

@@ -55,6 +55,9 @@ func zaloha(slot int, naPC bool, p *prubeh.Prubeh) error {
 	if imagedir == "" || kfile == "" || rfile == "" {
 		return errors.New("přijímač nemá /usr/lib/enigma.info (starší image) – zálohu udělej v přijímači v menu Software → Záloha image")
 	}
+	if err := box.Zajisti(p.Zapis, box.Bzip2); err != nil { // NASTROJE_V1: OpenPLi nemá bzip2
+		return err
+	}
 	if !strings.HasSuffix(rfile, ".tar.bz2") {
 		return errors.New("tento přijímač má jiný typ flash (" + rfile + ") – zálohu udělej v přijímači v menu Software → Záloha image")
 	}
@@ -82,9 +85,7 @@ func zaloha(slot int, naPC bool, p *prubeh.Prubeh) error {
 		if sl.Image == "" {
 			return errors.New("slot je prázdný, není co zálohovat")
 		}
-		o, _ := box.Prikaz(fmt.Sprintf(`f=/boot/STARTUP_%d; k=$(grep -o 'kernel=/dev/[^ ]*' $f | head -1 | cut -d= -f2)
-[ -z "$k" ] && l=$(grep -o 'kernel[0-9][0-9]*' $f | head -1) && [ -n "$l" ] && k=$(readlink -f /dev/block/by-name/$l 2>/dev/null)
-echo "k=$k"; echo "r=$(grep -o 'root=[^ ]*' $f | head -1 | cut -d= -f2-)"; echo "s=$(grep -o 'rootsubdir=[^ ]*' $f | head -1 | cut -d= -f2-)"`, slot))
+		o, _ := box.Prikaz(box.BootNajdi + fmt.Sprintf("f=$B/STARTUP_%d\n", slot) + SkriptOddilySlotu + box.BootKonec)
 		for _, r := range strings.Split(o, "\n") {
 			k, v, _ := strings.Cut(strings.TrimSpace(r), "=")
 			switch k {

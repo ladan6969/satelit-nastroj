@@ -52,6 +52,7 @@ var (
 func Reset() {
 	mu.Lock()
 	feed, instal, nacteno = nil, nil, false
+	curlZkouseno = false // nový přijímač – curl zkusit doinstalovat znovu
 	mu.Unlock()
 }
 
@@ -155,7 +156,7 @@ func Hledej(q, d string) ([]Balik, int, error) {
 // StariFeedu: kolik sekund je seznam balíků (opkg update) starý; -1 = žádný seznam
 func StariFeedu() int64 {
 	o, _ := box.Prikaz(`d=/var/lib/opkg/lists; [ -d /usr/lib/opkg/lists ] && [ ! -d $d ] && d=/usr/lib/opkg/lists
-f=$(ls -t $d 2>/dev/null | head -1); if [ -n "$f" ]; then echo $(( $(date +%s) - $(stat -c %Y "$d/$f") )); else echo -1; fi`)
+f=$(ls -t $d 2>/dev/null | head -n 1); if [ -n "$f" ]; then echo $(( $(date +%s) - $(stat -c %Y "$d/$f") )); else echo -1; fi`)
 	n, err := strconv.ParseInt(strings.TrimSpace(o), 10, 64)
 	if err != nil {
 		return -1
@@ -307,6 +308,15 @@ func RestartGUI() error {
 
 // SoftcamFeed nainstaluje softcam feed: skript stáhne program (přijímač nemusí umět https) a pustí ho v bash.
 func SoftcamFeed() error {
+	// OBRAZY_V1: secret feed oe-alliance patří jen k imagům oe-alliance (openATV, OpenViX, OpenBH…); OpenPLi má
+	// softcamy (OSCam, CCcam…) přímo ve svém feedu a cizí zdroj balíků by mu rozbil aktualizace
+	if o := box.ZjistiObraz(); !o.SoftcamFeed {
+		n := o.Nazev
+		if n == "" {
+			n = "Tento image"
+		}
+		return errors.New(n + " nepatří k oe-alliance – softcam feed se do něj neinstaluje (OpenPLi má softcamy přímo ve svém feedu, vyhledej je níže)")
+	}
 	return spust(func(p *prubeh.Prubeh) error {
 		p.Krok("Stahuji instalátor softcam feedu…", 10)
 		q, _ := http.NewRequest("GET", FeedURL, nil)
@@ -346,8 +356,9 @@ func SoftcamFeed() error {
 // ── stav softcamů ────────────────────────────────────────────────────────
 
 func Stav() (map[string]any, error) {
-	o, err := box.Prikaz(`echo "distro=$(grep -h '^distro=' /etc/image-version 2>/dev/null | cut -d= -f2)"
-echo "verze=$(grep -h '^imageversion=' /etc/image-version 2>/dev/null | cut -d= -f2)"
+	o, err := box.Prikaz(box.IVInfo + `I=$(ivinfo '' | cut -d'|' -f1)
+echo "distro=${I%% *}"
+echo "verze=$(echo "$I" | cut -s -d' ' -f2-)"
 echo "arch=$(uname -m)"
 ls /etc/opkg/*secret-feed*.conf >/dev/null 2>&1 && echo feed=1
 echo "aktivni=$(readlink /etc/init.d/softcam 2>/dev/null)"
@@ -565,7 +576,7 @@ func Nahraj(jmeno string, data []byte) (string, error) {
 	if err != nil || !strings.Contains(o, "OK") {
 		return "", errors.New("program nejde uložit: " + box.Zkrat(o))
 	}
-	v, _ := box.Prikaz(`timeout 5 ` + cil + ` -V 2>&1 | head -4`)
+	v, _ := box.Prikaz(`timeout 5 ` + cil + ` -V 2>&1 | head -n 4`)
 	zprava := "Nahráno do " + cil + " (" + arch + ")."
 	if v = strings.TrimSpace(v); v != "" {
 		zprava += " Program hlásí: " + strings.ReplaceAll(v, "\n", " · ")

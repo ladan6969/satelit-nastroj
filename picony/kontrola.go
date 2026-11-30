@@ -51,7 +51,7 @@ type Stav struct {
 }
 
 const hledejStav = `for f in /usr/share/enigma2/picon /picon /data/picon /media/*/picon /media/*/enigma2/picon /media/*/*/picon; do
- [ -f "$f/` + stavPiconu + `" ] || continue; echo "@@ $f"; head -c 2000 "$f/` + stavPiconu + `"; echo
+ [ -f "$f/` + stavPiconu + `" ] || continue; echo "@@ $f"; dd bs=2000 count=1 2>/dev/null < "$f/` + stavPiconu + `"; echo
  echo "N $(grep -c . "$f/` + seznamNazvu + `" 2>/dev/null)"
 done; true`
 

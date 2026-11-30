@@ -98,17 +98,28 @@ func nastaveniZaloha(naPC bool, p *prubeh.Prubeh) error {
 	for _, c := range zalohaCesty {
 		cesty = append(cesty, c)
 	}
-	vyj := []string{"--anchored"}
+	// OBRAZY_V1: „--exclude VZOR“ (s mezerou) umí GNU tar i busybox tar z OpenPLi; --anchored ani --exclude= busybox neumí.
+	// Výjimky jsou celé cesty, takže bez --anchored nezasáhnou nic jiného.
+	var vyj []string
 	for _, v := range zalohaVyjimky {
-		vyj = append(vyj, "--exclude="+v)
+		vyj = append(vyj, "--exclude", v)
 	}
 	p.Krok("Zálohuji nastavení a seznam pluginů…", 20)
 	o, err := box.Prikaz(`B="` + b + `"; mkdir -p "$B" || { echo CHYBA_SLOZKA; exit 1; }
 S=/var/lib/opkg/status; [ -f $S ] || S=/usr/lib/opkg/status
 awk '/^Package: /{p=$2} /^Status: .* installed/{print p}' $S | sort -u > /tmp/e2s-inst
-awk '{print $1}' /usr/lib/package.lst 2>/dev/null | sort -u > /tmp/e2s-def
-grep -vxFf /tmp/e2s-def /tmp/e2s-inst > /tmp/installed-list.txt; grep -vxFf /tmp/e2s-inst /tmp/e2s-def > /tmp/removed-list.txt
+if [ -s /usr/lib/package.lst ]; then
+ awk '{print $1}' /usr/lib/package.lst 2>/dev/null | sort -u > /tmp/e2s-def
+ grep -vxFf /tmp/e2s-def /tmp/e2s-inst > /tmp/installed-list.txt; grep -vxFf /tmp/e2s-inst /tmp/e2s-def > /tmp/removed-list.txt
+else
+ # OBRAZY_V1: OpenPLi nemá package.lst – doinstalované = instalované až po sestavení image (Installed-Time)
+ # začátek = nejstarší instalace (balíky image se instalují při sestavení během pár sekund), rezerva hodina
+ T0=$(awk '/^Installed-Time: /{print $2}' $S | sort -n | head -n 1)
+ awk -v t=$(( ${T0:-0} + 3600 )) '/^Package: /{p=$2} /^Installed-Time: /{ if ($2 > t) print p }' $S | sort -u > /tmp/installed-list.txt
+ : > /tmp/removed-list.txt
+fi
 rm -f /tmp/e2s-inst /tmp/e2s-def
+cp /tmp/installed-list.txt /tmp/ExtraInstalledPlugins   # OBRAZ_V1: seznam pluginů pro obnovu v OpenViX (BackupManager)
 opkg list-changed-conffiles > /tmp/changed-configfiles.txt 2>/dev/null
 python3 - <<'PY' 2>/dev/null || python - <<'PY2' 2>/dev/null
 ` + pyScf + `S.backupUserDB()
@@ -116,7 +127,7 @@ PY
 ` + pyScf + `S.backupUserDB()
 PY2
 L=""; for c in ` + strings.Join(cesty, " ") + ` $(cat /tmp/changed-configfiles.txt); do [ -e "$c" ] && L="$L ${c#/}"; done
-for t in installed-list.txt removed-list.txt changed-configfiles.txt passwd.txt groups.txt; do [ -f /tmp/$t ] && L="$L tmp/$t"; done
+for t in installed-list.txt removed-list.txt changed-configfiles.txt passwd.txt groups.txt ExtraInstalledPlugins; do [ -f /tmp/$t ] && L="$L tmp/$t"; done
 N="$B/enigma2settingsbackup.tar.gz.e2s-part"
 tar -C / -czf "$N" ` + strings.Join(vyj, " ") + ` $L 2>/tmp/e2s-tar.err; e=$?
 if [ $e -le 1 ] && [ -s "$N" ]; then
@@ -148,7 +159,35 @@ rm -f /tmp/e2s-tar.err`)
 		return nil
 	}
 	p.Zapis(fmt.Sprintf("Záloha nastavení je hotová: %s/enigma2settingsbackup.tar.gz (%s kB, doinstalovaných balíků %s). Po nahrání nového image ji přijímač najde.", b, kb, pl))
+	kopiePLi(distro, disk, b+"/enigma2settingsbackup.tar.gz", p.Zapis)
+	kopieViX(distro, model, disk, b+"/enigma2settingsbackup.tar.gz", p.Zapis)
 	return nil
+}
+
+// kopieViX (OBRAZ_V1): OpenViX nabízí obnovu (průvodce po nahrání image, Menu → ViX → Backup manager) ze souborů
+// /media/<disk>/backup/vix*.tar.gz; pluginy doinstaluje podle tmp/ExtraInstalledPlugins v archivu. Jen záloha z OpenViX.
+func kopieViX(distro, model, disk, soubor string, zapis func(string)) {
+	if distro != "openvix" || disk == "" {
+		return
+	}
+	jm := "vix-" + model + "-e2studio-" + time.Now().Format("2006-01-02_15-04") + ".tar.gz"
+	o, _ := box.Prikaz(`mkdir -p "` + disk + `/backup" && cp -f "` + soubor + `" "` + disk + `/backup/` + jm + `" && echo OK`)
+	if strings.Contains(o, "OK") && zapis != nil {
+		zapis("Kopie pro obnovu v OpenViX (Backup manager / průvodce po nahrání image): " + disk + "/backup/" + jm + ".")
+	}
+}
+
+// kopiePLi (OBRAZY_V1): OpenPLi po nahrání image obnovuje sám (settings-restore.sh) z /media/<disk>/backup/
+// PLi-AutoBackup.tar.gz se souborem .timestamp – formát (tar.gz souborů od kořene) je stejný. Jen záloha z OpenPLi:
+// OpenPLi obnoví jakoukoli zálohu v backup/, a nastavení jiného image by do něj nepatřilo.
+func kopiePLi(distro, disk, soubor string, zapis func(string)) {
+	if distro != "openpli" || disk == "" {
+		return
+	}
+	o, _ := box.Prikaz(`mkdir -p "` + disk + `/backup" && cp -f "` + soubor + `" "` + disk + `/backup/PLi-AutoBackup.tar.gz" && date > "` + disk + `/backup/.timestamp" && echo OK`)
+	if strings.Contains(o, "OK") && zapis != nil {
+		zapis("Kopie pro automatickou obnovu OpenPLi: " + disk + "/backup/PLi-AutoBackup.tar.gz.")
+	}
 }
 
 type ZalohaNast struct {
@@ -228,6 +267,8 @@ func NahrajNastaveni(r io.Reader) (string, error) {
 mv -f "$B/enigma2settingsbackup.tar.gz.e2s-part" "$B/enigma2settingsbackup.tar.gz" && echo OK; else rm -f "$B/enigma2settingsbackup.tar.gz.e2s-part"; fi`); !strings.Contains(o, "OK") {
 		return "", errors.New("soubor není platná záloha nastavení (chybí etc/enigma2/settings)")
 	}
+	kopiePLi(distro, disk, b+"/enigma2settingsbackup.tar.gz", nil)
+	kopieViX(distro, model, disk, b+"/enigma2settingsbackup.tar.gz", nil)
 	return "Záloha je uložená v " + b + " jako aktuální.", nil
 }
 

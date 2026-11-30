@@ -99,6 +99,7 @@ z Go 1.21+ (`min`, `max`, `slices`, `maps`, smyčky `for i := range 10`…).
 - `SAT_KLIC=~/.ssh/id_ed25519`: přihlášení klíčem
 - `SAT_BEZ_OKNA=1`: neotvírat prohlížeč
 - `SAT_AKTUALIZACE=`: prázdná hodnota vypne samoaktualizaci, jiná adresa určí jiný `version.json`
+- `SAT_SSH_CIL=127.0.0.1:2241`: SSH jinam než na port 22 zadané adresy (přijímač za tunelem)
 - `SAT_TEST_IP=…`: `go test ./box` vyzkouší SSH, SFTP a OpenWebif na skutečném přijímači
 
 ## Licence
@@ -106,3 +107,9 @@ z Go 1.21+ (`min`, `max`, `slices`, `maps`, smyčky `for i := range 10`…).
 Picony pocházejí z projektu picons/picons (GPL-3.0). Terminál používá xterm.js (MIT, `web/xterm-LICENSE.txt`), písmo
 DejaVu má licenci v `picony/pismo/`. Loga kanálů jsou ochranné známky svých vlastníků. Vestavěná loga slouží jen jako
 dočasná náhrada, dokud je projekt picons/picons nemá.
+
+## Ikona
+
+`ikona/kresli.py` nakreslí ikonu (stejná jako logo v okně) ve všech velikostech do `ikona/png/`, `ikona/syso.py png
+rsrc_windows_amd64.syso` z nich udělá prostředek, který Go při sestavení pro Windows samo přibalí do exe. Ikona karty
+v prohlížeči je v `web/index.html` (data URI, 64 px).

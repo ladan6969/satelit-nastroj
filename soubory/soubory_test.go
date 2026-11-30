@@ -3,6 +3,7 @@ package soubory
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -81,5 +82,41 @@ func TestSeznamATextAMazani(t *testing.T) {
 	}
 	if err := Smaz("box", []string{"/etc/enigma2"}); err == nil {
 		t.Fatal("systémová složka se nesmí smazat")
+	}
+}
+
+func TestJmenaWindows(t *testing.T) {
+	for _, j := range []string{"player_api.php?username=davidas", `a:b*c"d<e>f|g\h`, "konec.", "film - díl 1: začátek.ts", "obyčejný.txt"} {
+		w := jmenoProWindows(j)
+		if strings.ContainsAny(w, `<>:"|?*\`) || strings.HasSuffix(w, ".") {
+			t.Fatalf("%q → %q je pro Windows neplatné", j, w)
+		}
+		if z := jmenoZWindows(w); z != j {
+			t.Fatalf("%q → %q → %q (nevrátilo se)", j, w, z)
+		}
+	}
+	if w := jmenoProWindows("aux.conf"); w != "_aux.conf" {
+		t.Fatal(w)
+	}
+}
+
+func TestChybaNezastaviKopirovani(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root přečte i soubor bez práv")
+	}
+	z, c := t.TempDir(), t.TempDir()
+	os.MkdirAll(filepath.Join(z, "d"), 0o755)
+	os.WriteFile(filepath.Join(z, "d", "a.txt"), []byte("a"), 0o644)
+	os.WriteFile(filepath.Join(z, "d", "b.txt"), []byte("b"), 0o000) // nejde přečíst
+	os.WriteFile(filepath.Join(z, "d", "c.txt"), []byte("c"), 0o644)
+	if err := Kopiruj("pc", "pc", []string{filepath.Join(z, "d")}, c, false); err != nil {
+		t.Fatal(err)
+	}
+	s := cekej(t)
+	if s["pocet"] != 2 || !strings.Contains(s["chyba"].(string), "Zkopírováno 2 z 3") || !strings.Contains(s["chyba"].(string), "b.txt") {
+		t.Fatal(s)
+	}
+	if _, err := os.Stat(filepath.Join(c, "d", "c.txt")); err != nil {
+		t.Fatal("po chybě se nepokračovalo")
 	}
 }

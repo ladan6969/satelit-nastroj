@@ -17,16 +17,16 @@ import (
 	"strings"
 )
 
-var verze = "0.11.8" // var kvůli -ldflags -X (zkušební sestavení)
+var verze = "0.15.1" // var kvůli -ldflags -X (zkušební sestavení)
 const nazev = "E2 Studio"
 
 // ── stav přijímače ───────────────────────────────────────────────────────
 func info() (map[string]any, error) {
 	e := box.Etc()
-	o, err := box.Prikaz(`echo "model=$(cat /etc/hostname 2>/dev/null)"
-echo "image=$(grep -h '^distro\|^creator' /etc/image-version 2>/dev/null | head -1 | cut -d= -f2-)"
-[ -f ` + e + `/userbouquet.SkylinkCzechRepublic.tv ] && echo "cz=1"
-[ -f ` + e + `/userbouquet.SkylinkSlovakRepublic.tv ] && echo "sk=1"
+	o, err := box.Prikaz(box.IVInfo + `echo "model=$(cat /etc/hostname 2>/dev/null)"
+echo "image=$(ivinfo '' | cut -d'|' -f1 | cut -d' ' -f1)"
+{ [ -f ` + e + `/userbouquet.SkylinkCzechRepublic.tv ] || [ -f ` + e + `/userbouquet.SkylinkCZ.tv ]; } && echo "cz=1"
+{ [ -f ` + e + `/userbouquet.SkylinkSlovakRepublic.tv ] || [ -f ` + e + `/userbouquet.SkylinkSK.tv ]; } && echo "sk=1"
 [ -x ` + fastscan.Skript + ` ] && echo "nazvy=1"
 # složky piconů: existující + běžná místa, kde je Enigma hledá (i když ještě nejsou – uživatel 28. 11.: bez disku nešlo
 # vybrat, kam picony dát); poslední pole 1 = složka zatím není, vytvoří se
@@ -47,15 +47,16 @@ for d in $K; do
 done
 [ -d /media/hdd ] && echo "hdd=1"
 for p in /proc/[0-9]*; do
- n=$(tr '\0' '\n' < $p/cmdline 2>/dev/null); case "$(echo "$n" | head -1)" in */oscam*|*/ncam*|oscam*|ncam*)
-  d=$(echo "$n" | grep -A1 -E '^(-c|--config-dir)$' | tail -1); case "$d" in ""|-*) d=$(echo "$n" | sed -n 's/^--config-dir=//p;s/^-c//p' | head -1);; esac
+ n=$(tr '\0' '\n' < $p/cmdline 2>/dev/null); case "$(echo "$n" | head -n 1)" in */oscam*|*/ncam*|oscam*|ncam*)
+  d=$(echo "$n" | grep -A1 -E '^(-c|--config-dir)$' | tail -1); case "$d" in ""|-*) d=$(echo "$n" | sed -n 's/^--config-dir=//p;s/^-c//p' | head -n 1);; esac
   [ -n "$d" ] && echo "osc=$d|1";; esac
 done
-find / -xdev \( -path /proc -o -path /sys -o -path /dev -o -path /tmp -o -path /media -o -path /mnt \) -prune -o \( -name oscam.conf -o -name ncam.conf \) -print 2>/dev/null | head -12 | while read f; do echo "osc=$(dirname "$f")|0"; done
-find /media /mnt -maxdepth 5 \( -name oscam.conf -o -name ncam.conf \) 2>/dev/null | head -8 | while read f; do echo "osc=$(dirname "$f")|0"; done
+find / -xdev \( -path /proc -o -path /sys -o -path /dev -o -path /tmp -o -path /media -o -path /mnt \) -prune -o \( -name oscam.conf -o -name ncam.conf \) -print 2>/dev/null | head -n 12 | while read f; do echo "osc=$(dirname "$f")|0"; done
+find /media /mnt -maxdepth 5 \( -name oscam.conf -o -name ncam.conf \) 2>/dev/null | head -n 8 | while read f; do echo "osc=$(dirname "$f")|0"; done
 S=/etc/enigma2/settings
 B=/usr/lib/enigma2/python/Plugins/SystemPlugins/FastScan
-if opkg list-installed 2>/dev/null | grep -qi fastscan || [ -d $B ]; then echo "fs_ma=1"; elif opkg list 2>/dev/null | grep -qi '^enigma2-plugin-systemplugins-fastscan'; then echo "fs_feed=1"; fi
+# OBRAZ_V1: čerstvý image nemá stažený seznam balíků (opkg update) – pak Fast Scan nabídnout, instalace seznam stáhne
+if opkg list-installed 2>/dev/null | grep -qi fastscan || [ -d $B ]; then echo "fs_ma=1"; elif opkg list 2>/dev/null | grep -qi '^enigma2-plugin-systemplugins-fastscan' || [ -z "$(ls /var/lib/opkg/lists/ 2>/dev/null)" ]; then echo "fs_feed=1"; fi
 grep -qE '^config\.Nims\.[0-9]+\..*(=235$|\.235\.)' $S 2>/dev/null && echo "s235=1"
 if [ -d $B ] && ! grep -qiE "^config.(misc.fastscan|plugins.FastScan).auto=false" $S 2>/dev/null; then echo "fastscan=1"; fi`)
 	if err != nil && o == "" {
@@ -156,8 +157,8 @@ func uprav(v Volby, p *prubeh.Prubeh) error {
 		if err == nil && len(v.FS.Zeme) > 1 { // FS_PORADI_V1: přehledy zemí nahoru ve zvoleném pořadí
 			var tv, ra []string
 			for _, z := range v.FS.Zeme {
-				tv = append(tv, "userbouquet."+strings.ReplaceAll(z, " ", "")+".tv")
-				ra = append(ra, "userbouquet."+strings.ReplaceAll(z, " ", "")+".radio")
+				tv = append(tv, fastscan.SouborPrehledu(z)+".tv")
+				ra = append(ra, fastscan.SouborPrehledu(z)+".radio")
 			}
 			if e := editor.Nahoru("tv", tv); e != nil {
 				p.Zapis("Pořadí přehledů se nepodařilo upravit: " + e.Error())

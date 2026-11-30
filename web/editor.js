@@ -48,24 +48,66 @@
       [['↑', -1, 'Výš'], ['↓', 1, 'Níž']].forEach(function (b) { var x = el('button', 'ib', b[0]); x.type = 'button'; x.title = b[2]; x.onclick = function (e) { e.stopPropagation(); posun(i, b[1]) }; li.appendChild(x) });
       var re = el('button', 'ib', '✎'); re.type = 'button'; re.title = 'Přejmenovat'; re.onclick = function (e) { e.stopPropagation(); prejmenuj(i) }; li.appendChild(re);
       var de = el('button', 'ib', '✕'); de.type = 'button'; de.title = 'Odebrat z přehledu'; de.style.color = '#b3261e'; de.onclick = function (e) { e.stopPropagation(); ED.pol.splice(i, 1); jen(Math.min(ED.sel, ED.pol.length - 1)); kresli(); oznac() }; li.appendChild(de);
+      li.dataset.i = i;
+      li.onmousedown = function (e) { tahStart(e, i) };
       li.onclick = function (e) {
+        if (tahKlik) return; // konec přetažení není klik
         if (e.shiftKey && ED.sel >= 0) { var a = Math.min(ED.sel, i), b = Math.max(ED.sel, i); ED.vyb = {}; for (var k = a; k <= b; k++) if (ukaz || ED.pol[k].druh !== 'cislo') ED.vyb[k] = 1 }
         else if (e.ctrlKey || e.metaKey) { if (ED.vyb[i]) delete ED.vyb[i]; else ED.vyb[i] = 1; ED.sel = i }
         else if (ED.vyb[i] && vybrane().length === 1) jen(-1); else jen(i);
         kresli()
       };
       li.ondblclick = function () { prejmenuj(i) };
-      h.draggable = true;
-      h.ondragstart = function (e) { e.dataTransfer.setData('text/plain', String(i)); e.dataTransfer.effectAllowed = 'move'; li.classList.add('drag') };
-      h.ondragend = function () { li.classList.remove('drag') };
-      li.ondragover = function (e) { e.preventDefault(); li.classList.add('nad') };
-      li.ondragleave = function () { li.classList.remove('nad') };
-      li.ondrop = function (e) { e.preventDefault(); li.classList.remove('nad'); var z = +e.dataTransfer.getData('text/plain'); if (isNaN(z) || z === i) return; var x = ED.pol.splice(z, 1)[0]; var c = z < i ? i - 1 : i; ED.pol.splice(c, 0, x); jen(c); kresli(); oznac() };
       u.appendChild(li)
     });
     var k = ED.pol.filter(function (p) { return p.druh !== 'znacka' && p.druh !== 'cislo' }).length, vc = ED.pol.filter(function (p) { return p.druh === 'cislo' }).length;
     $('edpo').textContent = pl(k, 'kanál', 'kanály', 'kanálů'); chyby(); $('edvcl').hidden = !vc; $('edvcn').textContent = vc;
     var s = u.querySelector('li.sel'); if (s) s.scrollIntoView({ block: 'nearest' })
+  }
+
+  // TAH_V1 (29. 11. 2026, uživatel: „přesun kanálů podržením myši“): přetažení za celý řádek (ne jen za úchyt ⋮⋮),
+  // s vybranými (Ctrl/Shift) se přesune celý výběr, u horního/dolního okraje seznamu se seznam sám posouvá
+  var TAH = null, tahKlik = false;
+  function tahStart(e, i) {
+    if (e.button !== 0 || e.shiftKey || e.ctrlKey || e.metaKey || e.target.closest('button')) return;
+    TAH = { i: i, y0: e.clientY, y: e.clientY, jede: false, cil: -1 };
+    document.addEventListener('mousemove', tahPohyb); document.addEventListener('mouseup', tahKonec);
+  }
+  function tahPohyb(e) {
+    if (!TAH) return;
+    TAH.y = e.clientY;
+    if (!TAH.jede) {
+      if (Math.abs(e.clientY - TAH.y0) < 6) return;
+      TAH.jede = true; TAH.pol = ED.vyb[TAH.i] && vybrane().length > 1 ? vybrane() : [TAH.i];
+      [].forEach.call($('edl').children, function (li) { if (TAH.pol.indexOf(+li.dataset.i) >= 0) li.classList.add('drag') });
+      document.body.classList.add('tahne'); TAH.t = setInterval(tahOkraj, 40)
+    }
+    e.preventDefault(); tahCil()
+  }
+  function tahCil() {
+    var lis = $('edl').children, cil = ED.pol.length, nad = null, k;
+    for (k = 0; k < lis.length; k++) { lis[k].classList.remove('nad'); lis[k].classList.remove('nadp') }
+    for (k = 0; k < lis.length; k++) { var r = lis[k].getBoundingClientRect(); if (TAH.y < r.top + r.height / 2) { cil = +lis[k].dataset.i; nad = lis[k]; break } }
+    if (nad) nad.classList.add('nad'); else if (lis.length) lis[lis.length - 1].classList.add('nadp');
+    TAH.cil = cil
+  }
+  function tahOkraj() {
+    if (!TAH) return; var u = $('edl'), r = u.getBoundingClientRect(), d = 0;
+    var hore = Math.max(r.top, 0) + 36, dole = Math.min(r.bottom, window.innerHeight) - 36; // seznam může přesahovat okno
+    if (TAH.y < hore) d = -(hore - TAH.y); else if (TAH.y > dole) d = TAH.y - dole;
+    if (d) { u.scrollTop += Math.max(-30, Math.min(30, Math.round(d / 2))); tahCil() }
+  }
+  function tahKonec() {
+    document.removeEventListener('mousemove', tahPohyb); document.removeEventListener('mouseup', tahKonec);
+    var t = TAH; TAH = null; if (!t || !t.jede) return;
+    clearInterval(t.t); document.body.classList.remove('tahne'); tahKlik = true; setTimeout(function () { tahKlik = false }, 0);
+    var pol = t.pol, cil = t.cil, kusy = pol.map(function (i) { return ED.pol[i] });
+    var c = cil - pol.filter(function (i) { return i < cil }).length;
+    var zbytek = ED.pol.filter(function (p, i) { return pol.indexOf(i) < 0 });
+    var beze = pol[pol.length - 1] - pol[0] === pol.length - 1 && c === pol[0]; // souvislý blok na stejné místo
+    if (cil < 0 || beze) { kresli(); return }
+    zbytek.splice.apply(zbytek, [c, 0].concat(kusy)); ED.pol = zbytek;
+    ED.vyb = {}; kusy.forEach(function (p, k) { ED.vyb[c + k] = 1 }); ED.sel = c; kresli(); oznac()
   }
 
   function posun(i, o) { var j = i + o; if (!$('edvc').checked) while (j >= 0 && j < ED.pol.length && ED.pol[j].druh === 'cislo') j += o; if (j < 0 || j >= ED.pol.length) return; var x = ED.pol[i]; ED.pol[i] = ED.pol[j]; ED.pol[j] = x; jen(j); kresli(); oznac() }

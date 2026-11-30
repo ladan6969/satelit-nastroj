@@ -73,21 +73,29 @@
     };
     return P
   }
-  var fsTm = null;
+  var fsTm = null, fsCeka = false;   // fsCeka: běží příprava (procházení složek) – PRIPRAVA_V1 29. 11. 2026, dřív bez průběhu
   function kopiruj(Z, Na, prepsat) {
     var v = Z.vybrane(); if (!v.length) return hlaska($('fsz'), { chyba: 'Zaškrtni, co zkopírovat.' });
     if (!Na.data || Na.cesta === '') return hlaska($('fsz'), { chyba: 'Na druhé straně otevři cílovou složku.' });
     $('fsz').textContent = '';
+    fsCeka = true; $('fspc').style.width = '0%'; $('fspk').textContent = 'Zjišťuji, co se bude kopírovat…'; $('fspr').hidden = false;
+    fsTm = setTimeout(function () { fsStav(Na) }, 400);
     post('/fs/kopiruj', { Z: Z.strana, Na: Na.strana, Cesty: v, Cil: Na.cesta, Prepsat: prepsat }, function (d) {
+      fsCeka = false;
+      if (!d || d.chyba || d.prepsat) { clearTimeout(fsTm); $('fspr').hidden = true }
       if (d && d.prepsat) { if (confirm(d.chyba)) kopiruj(Z, Na, true); return }
       if (!d || d.chyba) return hlaska($('fsz'), d);
-      $('fspr').hidden = false; fsStav(Na)
+      fsStav(Na)
     })
   }
   function fsStav(Na) {
     clearTimeout(fsTm);
     get('/fs/stav', {}, function (d) {
       if (!d) return;
+      if (!d.bezi && (fsCeka || d.pripravuje)) {
+        $('fspk').textContent = 'Procházím složky… nalezeno ' + d.nalezeno + ' souborů (' + vel(d.nalezenoVel) + ')';
+        fsTm = setTimeout(function () { fsStav(Na) }, 500); return
+      }
       var pct = d.celkem ? Math.round(100 * d.hotovo / d.celkem) : 0;
       $('fspc').style.width = pct + '%';
       $('fspk').textContent = d.bezi ? ('Kopíruji ' + (d.pocet + 1) + '/' + d.pocetCelkem + ': ' + d.soubor + ' · ' + vel(d.hotovo) + ' z ' + vel(d.celkem) + (d.rychlost ? ' · ' + vel(d.rychlost) + '/s' : '')) : '';
@@ -106,11 +114,14 @@
   var bTm = null, bQ = null;
   function bStav() {
     get('/bal/stav', {}, function (d) {
-      if (!d || d.chyba) { $('bsi').textContent = (d && d.chyba) || 'Program neodpovídá.'; return }
+      if (!d || d.chyba) { $('bsi').textContent = (d && d.chyba) || 'Program neodpovídá.'; $('bsf').hidden = true; return }
       $('bsi').textContent = 'Image ' + (d.distro || '?') + ' ' + (d.verze || '') + ', procesor ' + d.arch + '. Aktivní softcam: ' + (d.aktivni || 'žádný') + '.';
       var s = $('bsc'); s.innerHTML = ''; (d.softcamy || []).forEach(function (c) { var o = el('option', '', c + (c === d.aktivni ? ' (aktivní)' : '')); o.value = c; if (c === d.aktivni) o.selected = true; s.appendChild(o) });
       $('bsf').textContent = d.feed ? 'Přeinstalovat softcam feed' : 'Nainstalovat softcam feed';
       $('bsfs').textContent = d.feed ? 'Softcam feed je v přijímači.' : 'Softcam feed chybí – bez něj ve feedu softcamy nejsou.';
+      // OBRAZ_V1: softcam feed (oe-alliance) jen do image oe-alliance – podle profilu zjištěného při připojení
+      var O = window.OBRAZ || {}, feedAno = O.distro ? !!O.softcamFeed : d.distro !== 'openpli'; $('bsf').hidden = !feedAno;
+      if (!feedAno) $('bsfs').textContent = (O.rodina === 'pli' || d.distro === 'openpli') ? 'OpenPLi má softcamy (OSCam, CCcam…) přímo ve svém feedu – vyhledej je níže, softcam feed se do OpenPLi neinstaluje.' : (O.nazev || 'Tento image') + ' nepatří k oe-alliance – softcam feed se do něj neinstaluje, softcamy hledej ve feedu image níže.';
       var u = $('bnl'); u.innerHTML = '';
       if ((d.nahrane || []).length) {
         u.appendChild(el('b', '', 'Nahrané programy'));
@@ -232,14 +243,18 @@
   var EMU = [], EC = null;
   function eNacti() {
     get('/emu/seznam', {}, function (d) {
-      var s = $('eds2'); s.innerHTML = '';
+      var s = $('eds2'); s.innerHTML = ''; eCile([]);
       if (!d || d.chyba) { $('esb').textContent = (d && d.chyba) || 'Program neodpovídá.'; return }
       EMU = d; if (!d.length) { $('esb').textContent = 'Konfigurace OSCamu ani NCamu se v přijímači nenašla.'; return }
       d.forEach(function (x, i) { var o = el('option', '', x.cesta + (x.bezi ? ' (běží)' : '')); o.value = i; s.appendChild(o) });
-      var oc = $('eobc'); oc.innerHTML = ''; d.forEach(function (x) { var o = el('option', '', x.cesta + (x.bezi ? ' (běží)' : '')); o.value = x.cesta; oc.appendChild(o) });
-      var o0 = el('option', '', 'původní místa ze zálohy'); o0.value = ''; oc.appendChild(o0);
+      eCile(d);
       eSoubory()
     })
+  }
+  // OBNOVA_CIL_V1: nabídka „Obnovit do“ vždy jen ze složek tohoto přijímače (dřív zůstávala z předchozího)
+  function eCile(d) {
+    var oc = $('eobc'); oc.innerHTML = ''; d.forEach(function (x) { var o = el('option', '', x.cesta + (x.bezi ? ' (běží)' : '')); o.value = x.cesta; oc.appendChild(o) });
+    var o0 = el('option', '', 'původní místa ze zálohy'); o0.value = ''; oc.appendChild(o0);
   }
   function eSoubory() {
     var x = EMU[+$('eds2').value], b = $('esb'); b.innerHTML = ''; if (!x) return;
@@ -406,5 +421,131 @@
   $('esob').onclick = esNacti;
   $('esrs').onclick = function () { var z = $('esz'); z.className = 's'; z.textContent = 'Restartuji softcam…'; post('/bal/akce', { Co: 'restart' }, function (d) { if (!d || d.chyba) return hlaska(z, d); var c = function () { get('/bal/uloha', {}, function (u) { if (u && u.bezi) return setTimeout(c, 1000); hlaska(z, u && u.chyba ? u : { zprava: (u && u.log && u.log.slice(-1)[0]) || 'Softcam je restartovaný.' }); esNacti() }) }; c() }) };
   window.otevri_emu = function () { esNacti(); if (!EMU.length) eNacti() };
-  window.spravaReset = function () { feedOveren = false; fsHotovo = false; EMU = []; $('eedw').hidden = true; $('elogt').hidden = true };
+
+  // ── disky: připojení, odpojení, fstab, formátování, kontrola, SMART (disky/, DISKY_V1 29. 11. 2026) ──
+  var DK = null, dkTm = null;
+  var FSN = { ext4: 'ext4', vfat: 'FAT32', exfat: 'exFAT', ntfs: 'NTFS', swap: 'swap', ext3: 'ext3', ext2: 'ext2', iso9660: 'CD/DVD' };
+  var KAMY = ['/media/hdd', '/media/usb', '/media/usb2', '/media/sdcard', '/media/mmc'];
+  function dkNacti() {
+    get('/disky/stav', {}, function (d) {
+      var l = $('dkl'); l.innerHTML = '';
+      if (!d || d.chyba) { hlaska($('dkz'), d); return }
+      DK = d;
+      if (!d.disky.length) { l.appendChild(el('div', 's', 'V přijímači není žádný disk.')); return }
+      d.disky.slice().sort(function (a, b) { return (a.system ? 1 : 0) - (b.system ? 1 : 0) }).forEach(function (x) {
+        var k = el('div', 'dkd' + (x.system ? ' sys' : '')), h = el('div', 'dkh');
+        h.appendChild(el('b', '', x.jmeno)); h.appendChild(el('span', '', (x.popis || (x.sd ? 'paměťová karta' : 'disk')) + ' · ' + vel(x.bajty)));
+        h.appendChild(el('span', 'tag' + (x.usb ? ' usb' : ''), x.usb ? 'USB' : x.sd ? (x.system ? 'vnitřní paměť' : 'SD karta') : (x.rotacni ? 'pevný disk' : 'SSD')));
+        if (x.system) { var t = el('span', 'tag sys', 'systémový – jen pro čtení'); t.title = x.duvod || ''; h.appendChild(t) }
+        h.appendChild(el('span', 'sp'));
+        if (x.system) h.appendChild(tl('Ukázat oddíly (' + x.oddily.length + ')', function () { tb.hidden = !tb.hidden; this.textContent = (tb.hidden ? 'Ukázat' : 'Skrýt') + ' oddíly (' + x.oddily.length + ')' }));
+        if (!x.system) {
+          h.appendChild(tl('Stav disku (SMART)', function () { dkSmart(x) }));
+          h.appendChild(tl('Formátovat celý disk…', function () { dkFormular('format', x, null) }, true))
+        }
+        k.appendChild(h);
+        var tb = el('table', 'dkt'), hr = el('tr'); tb.hidden = x.system;
+        ['Oddíl', 'Systém', 'Štítek', 'Velikost', 'Připojeno', 'Po startu', ''].forEach(function (c) { hr.appendChild(el('th', '', c)) }); tb.appendChild(hr);
+        x.oddily.forEach(function (o) {
+          var tr = el('tr');
+          tr.appendChild(el('td', '', o.dev.replace('/dev/', '')));
+          tr.appendChild(el('td', '', o.typ ? (FSN[o.typ] || o.typ) : '—'));
+          tr.appendChild(el('td', '', o.stitek || ''));
+          tr.appendChild(el('td', '', vel(o.bajty)));
+          var p = el('td'); if (o.pripojen.length) { p.appendChild(el('div', '', o.pripojen.join(', '))); if (o.celkemKB) p.appendChild(el('div', 'mal', 'volno ' + vel(o.volnoKB * 1024) + ' z ' + vel(o.celkemKB * 1024))) } else p.appendChild(el('span', 'mal', 'nepřipojeno')); tr.appendChild(p);
+          tr.appendChild(el('td', o.fstab && o.fstab !== 'none' ? '' : 'mal', o.fstab === 'none' ? '—' : (o.fstab || 'automaticky')));
+          var a = el('td'), ak = el('div', 'ak');
+          if (!x.system && !o.system) {
+            if (o.typ && o.typ !== 'swap') ak.appendChild(tl('Připojit…', function () { dkFormular('pripojit', x, o) }));
+            if (o.pripojen.length) ak.appendChild(tl('Odpojit', function () { dkAkce({ Co: 'odpojit', Dev: o.dev }, 'Odpojit ' + o.dev + ' (' + o.pripojen.join(', ') + ')?') }));
+            if (o.fstab) ak.appendChild(tl('Zrušit připojení po startu', function () { dkAkce({ Co: 'zrusit-trvale', Dev: o.dev }, 'Přestat ' + o.dev + ' připojovat napevno na ' + o.fstab + '? Teď zůstane připojený.') }));
+            if (/^(ext[234]|vfat|exfat)$/.test(o.typ)) ak.appendChild(tl('Kontrola', function () { dkAkce({ Co: 'kontrola', Dev: o.dev }, 'Zkontrolovat a opravit ' + o.dev + '? Disk se na chvíli odpojí; u velkého disku to trvá i několik minut.') }));
+            if (o.dev !== '/dev/' + x.jmeno) ak.appendChild(tl('Formátovat…', function () { dkFormular('format', x, o) }, true))
+          }
+          a.appendChild(ak); tr.appendChild(a); tb.appendChild(tr)
+        });
+        k.appendChild(tb); l.appendChild(k)
+      })
+    })
+  }
+  function tl(t, f, cerv) { var b = el('button', 'm' + (cerv ? ' mx' : ''), t); b.type = 'button'; b.onclick = f; return b }
+  function dkFormular(co, x, o) {
+    var f = $('dkf'); f.innerHTML = ''; f.hidden = false;
+    var cil = o ? o.dev : x.jmeno, cely = !o;
+    f.appendChild(el('h3', '', co === 'pripojit' ? 'Připojit ' + o.dev : 'Formátovat ' + (cely ? 'celý disk ' + x.jmeno + ' (' + (x.popis ? x.popis + ', ' : '') + vel(x.bajty) + ')' : 'oddíl ' + o.dev)));
+    var r1 = el('div', 'rad'), fs = null, st = null, pot = null;
+    if (co === 'format') {
+      fs = el('select'); [['ext4', 'ext4 – doporučeno pro přijímač (nahrávky, picony, pluginy)'], ['vfat', 'FAT32 – čte každý počítač, soubor max. 4 GB'], ['exfat', 'exFAT – pro počítač i velké soubory']].forEach(function (v) { var op = el('option', '', v[1]); op.value = v[0]; fs.appendChild(op) });
+      r1.appendChild(el('label', '', 'Souborový systém')); r1.appendChild(fs);
+      st = el('input'); st.type = 'text'; st.placeholder = 'např. HDD'; st.maxLength = 16; st.style.width = '140px'; st.value = x.usb ? 'USB' : 'HDD';
+      r1.appendChild(el('label', '', 'Štítek')); r1.appendChild(st); f.appendChild(r1)
+    }
+    var r2 = el('div', 'rad'), kam = el('select'), vl = el('input');
+    if (co === 'format') { var n = el('option', '', 'nepřipojovat'); n.value = ''; kam.appendChild(n) }
+    var obs = {}; (DK.disky || []).forEach(function (d) { d.oddily.forEach(function (y) { y.pripojen.forEach(function (m) { if (y.dev !== (o && o.dev)) obs[m] = y.dev }) }) });
+    var kamy = KAMY.slice(); if (o) o.pripojen.concat(o.fstab && o.fstab !== 'none' ? [o.fstab] : []).forEach(function (m) { if (/^\/media\//.test(m) && kamy.indexOf(m) < 0) kamy.unshift(m) });
+    kamy.forEach(function (m) { var op = el('option', '', m + (obs[m] ? ' (obsazeno: ' + obs[m] + ')' : m === '/media/hdd' ? ' – sem Enigma nahrává' : '')); op.value = m; op.disabled = !!obs[m]; kam.appendChild(op) });
+    var vo = el('option', '', 'vlastní…'); vo.value = '*'; kam.appendChild(vo);
+    var vych = co === 'format' ? (x.usb ? '/media/usb' : '/media/hdd') : ((o.fstab !== 'none' && o.fstab) || o.pripojen[0] || (x.usb ? '/media/usb' : '/media/hdd'));
+    if (obs[vych]) vych = co === 'format' ? '' : (kamy.filter(function (m) { return !obs[m] })[0] || '*');
+    kam.value = vych;
+    vl.type = 'text'; vl.placeholder = '/media/jmeno'; vl.hidden = true; vl.style.width = '160px';
+    kam.onchange = function () { vl.hidden = kam.value !== '*' }; kam.onchange();
+    var nt = el('input'); nt.type = 'checkbox'; nt.checked = true; nt.id = 'dknt';
+    var nl = el('label', '', ' připojit i po startu přijímače'); nl.prepend(nt);
+    r2.appendChild(el('label', '', 'Připojit na')); r2.appendChild(kam); r2.appendChild(vl); r2.appendChild(nl); f.appendChild(r2);
+    if (co === 'format') {
+      f.appendChild(el('div', 'var', 'Všechna data na ' + (cely ? 'celém disku ' + x.jmeno + ' (všechny oddíly)' : o.dev) + ' se nevratně smažou!'));
+      var r3 = el('div', 'rad'); pot = el('input'); pot.type = 'text'; pot.style.width = '120px'; pot.placeholder = x.jmeno;
+      r3.appendChild(el('label', '', 'Pro potvrzení napiš ' + x.jmeno + ':')); r3.appendChild(pot); f.appendChild(r3)
+    }
+    var r4 = el('div', 'rad'), ok = el('button', co === 'format' ? 'mx' : '', co === 'format' ? 'Naformátovat' : 'Připojit'); ok.type = 'button';
+    if (co === 'format') { ok.style.background = '#b42318'; ok.style.color = '#fff' }
+    var zr = el('button', 'd', 'Zrušit'); zr.type = 'button'; zr.onclick = function () { f.hidden = true };
+    r4.appendChild(ok); r4.appendChild(zr); f.appendChild(r4);
+    ok.onclick = function () {
+      var k = kam.value === '*' ? vl.value.trim() : kam.value;
+      if (kam.value === '*' && !/^\/media\/[A-Za-z0-9_-]{1,32}$/.test(k)) return hlaska($('dkz'), { chyba: 'Vlastní místo musí být /media/jmeno (písmena bez diakritiky, číslice, _ a -).' });
+      if (co === 'pripojit') { f.hidden = true; return dkAkce({ Co: 'pripojit', Dev: o.dev, Kam: k, Natrvalo: nt.checked }) }
+      if (pot.value.trim() !== x.jmeno) return hlaska($('dkz'), { chyba: 'Pro potvrzení napiš přesně ' + x.jmeno + '.' });
+      f.hidden = true; dkAkce({ Co: 'formatovat', Dev: cil, FS: fs.value, Stitek: st.value.trim(), Kam: k, Natrvalo: nt.checked && !!k })
+    };
+    f.scrollIntoView({ block: 'nearest' })
+  }
+  function dkAkce(q, otazka) {
+    if (otazka && !confirm(otazka)) return;
+    var z = $('dkz'); z.className = 's'; z.textContent = 'Pracuji…';
+    post('/disky/akce', q, function (d) {
+      if (d && d.nahrava) { z.textContent = ''; if (confirm('Přijímač právě nahrává – nahrávání se přeruší. Přesto pokračovat?')) { q.Presto = true; dkAkce(q) } return }
+      if (d && d.pouziva && !q.SGUI) { z.textContent = ''; if (confirm(d.chyba + '\n\nOdpojit ho se zastaveným GUI? Enigma se na chvíli vypne a pak zase naběhne.')) { q.SGUI = true; q.Presto = true; dkAkce(q) } else hlaska(z, d); return }
+      if (!d || d.chyba) { hlaska(z, d); dkNacti(); return }
+      if (d.uloha) { q.SGUI = q.SGUI || false; dkSleduj(q); return }
+      hlaska(z, d); dkNacti()
+    })
+  }
+  function dkSleduj(q) {
+    clearTimeout(dkTm);
+    get('/disky/uloha', {}, function (d) {
+      var z = $('dkz'); if (!d) return;
+      $('dkpr').hidden = !d.bezi;
+      if (d.bezi) { $('dkk').textContent = d.krok || 'Pracuji…'; $('dkp').style.width = (d.pct || 0) + '%'; z.textContent = ''; dkTm = setTimeout(function () { dkSleduj(q) }, 1000); return }
+      if (d.pouziva && q && !q.SGUI) { if (confirm(d.chyba + '\n\nPokračovat se zastaveným GUI? Enigma se na chvíli vypne a pak zase naběhne.')) { q.SGUI = true; q.Presto = true; dkAkce(q); return } }
+      z.className = d.chyba ? 'err' : 'ok'; z.textContent = d.chyba ? 'Nepovedlo se: ' + d.chyba : (d.log || []).join(' ') || 'Hotovo.';
+      dkNacti()
+    })
+  }
+  function dkSmart(x) {
+    var z = $('dkz'); z.className = 's'; z.textContent = 'Zjišťuji stav disku ' + x.jmeno + '…';
+    post('/disky/akce', { Co: 'smart', Dev: x.jmeno }, function (d) {
+      if (!d || d.chyba) return hlaska(z, d);
+      var s = d.smart, t = x.jmeno + ': ' + (s.zdravi === 'PASSED' || s.zdravi === 'OK' ? 'disk je v pořádku' : 'zdraví ' + s.zdravi);
+      if (s.teplota) t += ', teplota ' + s.teplota; if (s.hodiny) t += ', v provozu ' + Number(s.hodiny).toLocaleString('cs-CZ') + ' h';
+      if (s.realokovane) t += ', přemapované sektory ' + s.realokovane; if (s.cekajici) t += ', vadné čekající ' + s.cekajici;
+      var spatne = (s.zdravi && s.zdravi !== 'PASSED' && s.zdravi !== 'OK' && s.zdravi.indexOf('neznámé') < 0) || +s.realokovane > 0 || +s.cekajici > 0;
+      z.className = spatne ? 'err' : 'ok'; z.textContent = t + (spatne ? ' – disk může brzy selhat, zálohuj data.' : '.')
+    })
+  }
+  $('dkn').onclick = function () { $('dkz').textContent = ''; dkNacti() };
+  window.otevri_disky = function () { $('dkf').hidden = true; dkNacti(); get('/disky/uloha', {}, function (d) { if (d && d.bezi) dkSleduj(null) }) };
+  window.spravaReset = function () { $('bsf').hidden = true; feedOveren = false; fsHotovo = false; EMU = []; eCile([]); $('eedw').hidden = true; $('elogt').hidden = true };
 })();

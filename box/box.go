@@ -178,10 +178,20 @@ func Udaje() (string, string, bool) {
 	return ip, heslo, sat != nil
 }
 
-// Vytoc: nové SSH spojení jako root (heslo, klávesnice, SAT_KLIC jen pro zkoušky; i staré algoritmy starých image).
-func Vytoc(adresa, h string) (*ssh.Client, error) {
+// Vytoc: nové SSH spojení jako root (klíč programu KLIC_V1, heslo, klávesnice, SAT_KLIC jen pro zkoušky; i staré
+// algoritmy starých image).
+func Vytoc(adresa, h string) (*ssh.Client, error) { return vytoc(adresa, h, false) }
+
+// vytoc: jenKlic = zkusit jen klíč programu (ověření po uložení klíče)
+func vytoc(adresa, h string, jenKlic bool) (*ssh.Client, error) {
 	var auth []ssh.AuthMethod
-	if f := os.Getenv("SAT_KLIC"); f != "" { // jen pro zkoušky
+	var klice []ssh.Signer                    // v jedné metodě – knihovna každou metodu (publickey) zkusí jen jednou
+	if sg, err := klicPC(false); err == nil { // klíč uložený do přijímače z tohoto počítače – heslo pak není potřeba
+		klice = append(klice, sg)
+	} else if jenKlic {
+		return nil, ErrHeslo
+	}
+	if f := os.Getenv("SAT_KLIC"); f != "" && !jenKlic { // jen pro zkoušky
 		b, err := os.ReadFile(f)
 		if err != nil {
 			return nil, err
@@ -190,19 +200,28 @@ func Vytoc(adresa, h string) (*ssh.Client, error) {
 		if err != nil {
 			return nil, err
 		}
-		auth = append(auth, ssh.PublicKeys(sg))
+		klice = append(klice, sg)
 	}
-	auth = append(auth, ssh.Password(h), ssh.KeyboardInteractive(func(_, _ string, q []string, _ []bool) ([]string, error) {
-		a := make([]string, len(q))
-		for i := range a {
-			a[i] = h
-		}
-		return a, nil
-	}))
+	if len(klice) > 0 {
+		auth = append(auth, ssh.PublicKeys(klice...))
+	}
+	if !jenKlic {
+		auth = append(auth, ssh.Password(h), ssh.KeyboardInteractive(func(_, _ string, q []string, _ []bool) ([]string, error) {
+			a := make([]string, len(q))
+			for i := range a {
+				a[i] = h
+			}
+			return a, nil
+		}))
+	}
 	cfg := &ssh.ClientConfig{User: "root", Auth: auth, Timeout: 12 * time.Second, HostKeyCallback: ssh.InsecureIgnoreHostKey()} // přijímač v domácí síti, klíč se mění s každou instalací image
 	cfg.KeyExchanges = []string{"curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group14-sha256", "diffie-hellman-group14-sha1", "diffie-hellman-group1-sha1"}
 	cfg.HostKeyAlgorithms = []string{ssh.KeyAlgoED25519, ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256, ssh.KeyAlgoECDSA256, ssh.KeyAlgoECDSA384, ssh.KeyAlgoECDSA521, ssh.KeyAlgoRSA, ssh.KeyAlgoDSA}
-	k, err := ssh.Dial("tcp", net.JoinHostPort(adresa, "22"), cfg)
+	cil := net.JoinHostPort(adresa, "22")
+	if v := os.Getenv("SAT_SSH_CIL"); v != "" { // jen pro zkoušky: přijímač za tunelem (např. 127.0.0.1:2241)
+		cil = v
+	}
+	k, err := ssh.Dial("tcp", cil, cfg)
 	if err != nil {
 		if strings.Contains(err.Error(), "unable to authenticate") {
 			return nil, ErrHeslo
@@ -296,7 +315,7 @@ func webif() string {
 		}
 		return webifAdr
 	}
-	o, _ := Prikaz(`S=/etc/enigma2/settings; g() { grep "^config.OpenWebif.$1=" $S 2>/dev/null | head -1 | cut -d= -f2; }
+	o, _ := Prikaz(`S=/etc/enigma2/settings; g() { grep "^config.OpenWebif.$1=" $S 2>/dev/null | head -n 1 | cut -d= -f2; }
 echo "en=$(g enabled)"; echo "p=$(g port)"; echo "he=$(g https_enabled)"; echo "hp=$(g https_port)"`)
 	v := map[string]string{}
 	for _, r := range strings.Split(o, "\n") {

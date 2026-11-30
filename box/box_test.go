@@ -38,3 +38,17 @@ func TestPrijimac(t *testing.T) {
 		t.Fatal("OpenWebif neodpovídá")
 	}
 }
+
+func TestRozeberObraz(t *testing.T) {
+	for vstup, ocek := range map[string]Obraz{
+		"openpli 9.2":   {Distro: "openpli", Verze: "9.2", Nazev: "OpenPLi 9.2", Rodina: "pli"},
+		"openatv 7.5.1": {Distro: "openatv", Verze: "7.5.1", Nazev: "openATV 7.5.1", Rodina: "oea", SoftcamFeed: true},
+		"openvix 6.6":   {Distro: "openvix", Verze: "6.6", Nazev: "OpenViX 6.6", Rodina: "oea", SoftcamFeed: true},
+		"neco 1":        {Distro: "neco", Verze: "1", Nazev: "neco 1"},
+		"":              {},
+	} {
+		if o := RozeberObraz(vstup); o != ocek {
+			t.Fatalf("%q → %+v", vstup, o)
+		}
+	}
+}

@@ -30,12 +30,17 @@ var reSubdir = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,40}$`)
 
 type oddilySlotu struct{ kdev, rootdev, subdir string }
 
+// SkriptOddilySlotu: z $f (STARTUP_N) vypíše k= kernelový oddíl, r= rootfs, s= podsložku (kernel=… nebo emmcflash0.kernelN)
+const SkriptOddilySlotu = `k=$(grep -o 'kernel=/dev/[^ ]*' $f | head -n 1 | cut -d= -f2)
+[ -z "$k" ] && l=$(grep -o 'kernel[0-9][0-9]*' $f | head -n 1) && [ -n "$l" ] && k=$(readlink -f /dev/block/by-name/$l 2>/dev/null)
+[ -z "$k" ] && [ -n "$l" ] && k=$(blkid 2>/dev/null | grep "PARTLABEL=\"$l\"" | head -n 1 | cut -d: -f1)
+echo "k=$k"; echo "r=$(grep -o 'root=[^ ]*' $f | head -n 1 | cut -d= -f2-)"; echo "s=$(grep -o 'rootsubdir=[^ ]*' $f | head -n 1 | cut -d= -f2-)"
+`
+
 // slotOddily: kernel, rootfs a podsložka slotu podle /boot/STARTUP_<n> (kernel=… nebo emmcflash0.kernelN → by-name)
 func slotOddily(n int) (oddilySlotu, error) {
-	o, _ := box.Prikaz(fmt.Sprintf(`f=/boot/STARTUP_%d; [ -f $f ] || { echo CHYBI; exit 0; }
-k=$(grep -o 'kernel=/dev/[^ ]*' $f | head -1 | cut -d= -f2)
-[ -z "$k" ] && l=$(grep -o 'kernel[0-9][0-9]*' $f | head -1) && [ -n "$l" ] && k=$(readlink -f /dev/block/by-name/$l 2>/dev/null)
-echo "k=$k"; echo "r=$(grep -o 'root=[^ ]*' $f | head -1 | cut -d= -f2-)"; echo "s=$(grep -o 'rootsubdir=[^ ]*' $f | head -1 | cut -d= -f2-)"`, n))
+	o, _ := box.Prikaz(box.BootNajdi + fmt.Sprintf(`f=$B/STARTUP_%d; [ -f $f ] || { echo CHYBI; `+box.BootKonec+` exit 0; }
+`, n) + SkriptOddilySlotu + box.BootKonec)
 	if strings.Contains(o, "CHYBI") {
 		return oddilySlotu{}, errors.New("slot v přijímači není")
 	}
@@ -112,9 +117,11 @@ func cilSlotu(slot int) (oddilySlotu, int64, error) {
 	if err != nil {
 		return x, 0, err
 	}
-	o, _ := box.Prikaz(`c=$(cat /proc/cmdline); echo "r=$(echo "$c" | grep -o 'root=[^ ]*' | head -1 | cut -d= -f2-)"; echo "s=$(echo "$c" | grep -o 'rootsubdir=[^ ]*' | head -1 | cut -d= -f2-)"
-for f in /boot/STARTUP_[0-9]*; do [ "$(cat $f)" = "$(cat /boot/STARTUP 2>/dev/null)" ] && echo "n=${f##*_}"; done
-echo "v=$(blockdev --getsize64 ` + x.kdev + ` 2>/dev/null)"`)
+	o, _ := box.Prikaz(box.BootNajdi + `c=$(cat /proc/cmdline); echo "r=$(echo "$c" | grep -o 'root=[^ ]*' | head -n 1 | cut -d= -f2-)"; echo "s=$(echo "$c" | grep -o 'rootsubdir=[^ ]*' | head -n 1 | cut -d= -f2-)"
+for f in $B/STARTUP_[0-9]*; do [ "$(cat $f)" = "$(cat $B/STARTUP 2>/dev/null)" ] && echo "n=${f##*_}"; done
+v=$(blockdev --getsize64 ` + x.kdev + ` 2>/dev/null); [ -z "$v" ] && v=$(( $(cat /sys/class/block/$(basename ` + x.kdev + `)/size 2>/dev/null || echo 0) * 512 ))
+echo "v=$v"
+` + box.BootKonec)
 	var bRoot, bSub, bSlot string
 	var kOddil int64
 	for _, l := range strings.Split(o, "\n") {
@@ -207,7 +214,7 @@ func flashPrimo(r *Rozbor, v Volby, p *prubeh.Prubeh) error {
 	if err != nil {
 		return err
 	}
-	o, ok2, err := c.krok(`cd "`+T+`" && bzip2 -dc | tar xf - && sync`, &citacPrimo{r: rr, cel: int64(rf.UncompressedSize64), co: "Nahrávám systém přímo do slotu…", od: 5, do: 92, p: p})
+	o, ok2, err := c.krok(`cd "`+T+`" && { if command -v bzip2 >/dev/null; then bzip2 -dc; else bzcat; fi; } | tar xf - && sync`, &citacPrimo{r: rr, cel: int64(rf.UncompressedSize64), co: "Nahrávám systém přímo do slotu…", od: 5, do: 92, p: p})
 	rr.Close()
 	if !ok2 {
 		return fmt.Errorf("rozbalení systému do slotu selhalo (slot je teď prázdný, přijímač běží dál): %s %v", box.Zkrat(o), err)
@@ -235,7 +242,9 @@ func flashPrimo(r *Rozbor, v Volby, p *prubeh.Prubeh) error {
 	h := md5.New()
 	io.Copy(h, kr2)
 	kr2.Close()
-	o, _, err = c.krok(fmt.Sprintf(`head -c %d %s | md5sum`, kf.UncompressedSize64, x.kdev), nil)
+	// přesně N bajtů z oddílu (busybox v OpenPLi nemá head -c): celé 512B bloky + zbytek po bajtech
+	n := kf.UncompressedSize64
+	o, _, err = c.krok(fmt.Sprintf(`{ dd bs=512 count=%d 2>/dev/null; dd bs=1 count=%d 2>/dev/null; } < %s | md5sum`, n/512, n%512, x.kdev), nil)
 	if !strings.Contains(o, hex.EncodeToString(h.Sum(nil))) {
 		return fmt.Errorf("zapsaný kernel nesedí se ZIPem (%s %v) – slot nepoužívej a nahraj image znovu", box.Zkrat(o), err)
 	}

@@ -262,6 +262,10 @@ type Uloha struct {
 	chyba   string
 	zprava  string
 	zacatek time.Time
+	// příprava (procházení složek před kopírováním) – dřív bez jakéhokoli průběhu (29. 11. 2026)
+	pripravuje  bool
+	nalezeno    int
+	nalezenoVel int64
 }
 
 var uloha = &Uloha{}
@@ -274,7 +278,8 @@ func (u *Uloha) Stav() map[string]any {
 		rych = int64(float64(u.hotovo) / s)
 	}
 	return map[string]any{"bezi": u.bezi, "soubor": u.soubor, "hotovo": u.hotovo, "celkem": u.celkem, "pocet": u.pocet,
-		"pocetCelkem": u.pocetC, "chyba": u.chyba, "zprava": u.zprava, "rychlost": rych}
+		"pocetCelkem": u.pocetC, "chyba": u.chyba, "zprava": u.zprava, "rychlost": rych,
+		"pripravuje": u.pripravuje, "nalezeno": u.nalezeno, "nalezenoVel": u.nalezenoVel}
 }
 
 type polozkaKopie struct {
@@ -286,42 +291,115 @@ type polozkaKopie struct {
 
 var errZruseno = errors.New("kopírování zrušeno")
 
-// seznamKopie projde zdroje (i složky do hloubky) a připraví cesty v cíli.
-func seznamKopie(zs, cs strana, zdroje []string, cil string) ([]polozkaKopie, int64, error) {
+// ── jména souborů mezi Linuxem a Windows ─────────────────────────────────
+// JMENA_WIN_V1 (29. 11. 2026, chyba „player_api.php?username=… The filename … syntax is incorrect“): v přijímači smí jméno
+// obsahovat ? : * " < > | \, ve Windows ne. Při kopírování do počítače se nahradí stejně vypadajícími znaky (？ ： ＊ …),
+// při kopírování zpět do přijímače se vrátí původní – záloha jde obnovit beze ztráty.
+var (
+	doWin = strings.NewReplacer("<", "＜", ">", "＞", ":", "：", `"`, "＂", `\`, "＼", "|", "｜", "?", "？", "*", "＊")
+	zWin  = strings.NewReplacer("＜", "<", "＞", ">", "：", ":", "＂", `"`, "＼", `\`, "｜", "|", "？", "?", "＊", "*")
+)
+
+func jmenoProWindows(j string) string {
+	j = doWin.Replace(j)
+	b := []rune(j)
+	for i, c := range b {
+		if c < 32 {
+			b[i] = '_'
+		}
+	}
+	// Windows tiše uřízne tečky a mezery na konci jména
+	for i := len(b) - 1; i >= 0 && (b[i] == '.' || b[i] == ' '); i-- {
+		if b[i] == '.' {
+			b[i] = '．'
+		} else {
+			b[i] = '_'
+		}
+	}
+	j = string(b)
+	zaklad := strings.ToUpper(strings.SplitN(j, ".", 2)[0])
+	switch zaklad {
+	case "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+		"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9":
+		j = "_" + j
+	}
+	return j
+}
+
+func jmenoZWindows(j string) string {
+	j = zWin.Replace(j)
+	t := strings.TrimRight(j, "．") // tečky na konci vrátit (uprostřed jména může být ． skutečně)
+	return t + strings.Repeat(".", strings.Count(j[len(t):], "．"))
+}
+
+var naWindows = runtime.GOOS == "windows"
+
+// cilJmeno: jméno položky v cíli podle směru kopírování
+func cilJmeno(zs, cs strana, j string) string {
+	if !naWindows {
+		return j
+	}
+	_, zPc := zs.(pc)
+	_, doPc := cs.(pc)
+	switch {
+	case doPc && !zPc:
+		return jmenoProWindows(j)
+	case zPc && !doPc:
+		return jmenoZWindows(j)
+	}
+	return j
+}
+
+// seznamKopie projde zdroje (i složky do hloubky) a připraví cesty v cíli. Soubory bere z výpisu složky
+// (dřív Stat u každého souboru = jeden dotaz přes síť na soubor → u /home minuty bez průběhu).
+func seznamKopie(zs, cs strana, zdroje []string, cil string, prubeh func(n int, vel int64) bool) ([]polozkaKopie, int64, error) {
 	var out []polozkaKopie
 	var celkem int64
-	var projdi func(z, na string) error
-	projdi = func(z, na string) error {
-		i, err := zs.Stat(z)
-		if err != nil {
-			return fmt.Errorf("%s: %s", z, chybaCesty(err))
-		}
+	n := 0
+	var projdi func(z, na string, i os.FileInfo) error
+	projdi = func(z, na string, i os.FileInfo) error {
 		if !i.IsDir() {
 			out = append(out, polozkaKopie{z: z, na: na, vel: i.Size(), mode: i.Mode().Perm()})
 			celkem += i.Size()
+			if n++; prubeh != nil && n%50 == 0 && !prubeh(n, celkem) {
+				return errZruseno
+			}
 			return nil
 		}
 		out = append(out, polozkaKopie{z: z, na: na, slozka: true})
+		if prubeh != nil && !prubeh(n, celkem) {
+			return errZruseno
+		}
 		obsah, err := zs.ReadDir(z)
 		if err != nil {
 			return fmt.Errorf("%s: %s", z, chybaCesty(err))
 		}
 		for _, x := range obsah {
-			if x.Mode()&fs.ModeSymlink != 0 && !x.IsDir() { // odkaz: zkopíruje se, kam vede (soubor); odkazy na složky se přeskočí kvůli smyčkám
-				if c, err := zs.Stat(zs.Join(z, x.Name())); err != nil || c.IsDir() {
+			zz := zs.Join(z, x.Name())
+			if x.Mode()&fs.ModeSymlink != 0 { // odkaz: zkopíruje se, kam vede (soubor); odkazy na složky se přeskočí kvůli smyčkám
+				c, err := zs.Stat(zz)
+				if err != nil || c.IsDir() {
 					continue
 				}
+				x = c
 			}
-			if err := projdi(zs.Join(z, x.Name()), cs.Join(na, x.Name())); err != nil {
+			if err := projdi(zz, cs.Join(na, cilJmeno(zs, cs, x.Name())), x); err != nil {
 				return err
 			}
 		}
 		return nil
 	}
 	for _, z := range zdroje {
-		if err := projdi(z, cs.Join(cil, zs.Base(z))); err != nil {
+		i, err := zs.Stat(z)
+		if err != nil {
+			return nil, 0, fmt.Errorf("%s: %s", z, chybaCesty(err))
+		}
+		if err := projdi(z, cs.Join(cil, cilJmeno(zs, cs, zs.Base(z))), i); err != nil {
 			return nil, 0, err
 		}
+	}
+	if prubeh != nil {
+		prubeh(n, celkem)
 	}
 	return out, celkem, nil
 }
@@ -438,17 +516,29 @@ func Kopiruj(z, na string, zdroje []string, cil string, prepsat bool) error {
 		return errors.New("vyber soubory a otevři cílovou složku")
 	}
 	uloha.mu.Lock()
-	if uloha.bezi {
+	if uloha.bezi || uloha.pripravuje {
 		uloha.mu.Unlock()
 		return errors.New("kopírování už běží")
 	}
+	uloha.pripravuje, uloha.nalezeno, uloha.nalezenoVel, uloha.zrusit = true, 0, 0, false
 	uloha.mu.Unlock()
-	sez, celkem, err := seznamKopie(zs, cs, zdroje, cil)
+	defer func() {
+		uloha.mu.Lock()
+		uloha.pripravuje = false
+		uloha.mu.Unlock()
+	}()
+	sez, celkem, err := seznamKopie(zs, cs, zdroje, cil, func(n int, vel int64) bool {
+		uloha.mu.Lock()
+		defer uloha.mu.Unlock()
+		uloha.nalezeno, uloha.nalezenoVel = n, vel
+		return !uloha.zrusit // Zrušit funguje i při procházení
+	})
 	if err != nil {
 		return err
 	}
 	n := 0
 	var existuji []string
+	vCili := map[string]map[string]bool{} // obsah cílových složek – jeden výpis na složku místo dotazu na každý soubor
 	for _, k := range sez {
 		if k.slozka {
 			continue
@@ -457,7 +547,21 @@ func Kopiruj(z, na string, zdroje []string, cil string, prepsat bool) error {
 		if k.z == k.na && z == na {
 			return errors.New("zdroj a cíl jsou stejná složka")
 		}
-		if i, err := cs.Lstat(k.na); err == nil && !i.IsDir() && !prepsat {
+		if prepsat {
+			continue
+		}
+		d := cs.Dir(k.na)
+		if vCili[d] == nil {
+			vCili[d] = map[string]bool{}
+			if obsah, err := cs.ReadDir(d); err == nil {
+				for _, x := range obsah {
+					if !x.IsDir() {
+						vCili[d][x.Name()] = true
+					}
+				}
+			}
+		}
+		if vCili[d][cs.Base(k.na)] {
 			existuji = append(existuji, cs.Base(k.na))
 		}
 	}
@@ -472,7 +576,7 @@ func Kopiruj(z, na string, zdroje []string, cil string, prepsat bool) error {
 		uloha.mu.Unlock()
 		return errors.New("kopírování už běží")
 	}
-	uloha.bezi, uloha.zrusit, uloha.soubor, uloha.hotovo, uloha.celkem, uloha.pocet, uloha.pocetC = true, false, "", 0, celkem, 0, n
+	uloha.bezi, uloha.soubor, uloha.hotovo, uloha.celkem, uloha.pocet, uloha.pocetC = true, "", 0, celkem, 0, n
 	uloha.chyba, uloha.zprava, uloha.zacatek = "", "", time.Now()
 	uloha.mu.Unlock()
 	go func() {
@@ -481,6 +585,9 @@ func Kopiruj(z, na string, zdroje []string, cil string, prepsat bool) error {
 		uloha.bezi = false
 		if err != nil {
 			uloha.chyba = err.Error()
+			if !errors.Is(err, errZruseno) && uloha.pocet > 0 {
+				uloha.chyba = fmt.Sprintf("Zkopírováno %d z %d souborů. %s", uloha.pocet, uloha.pocetC, uloha.chyba)
+			}
 		} else {
 			uloha.zprava = fmt.Sprintf("Zkopírováno %d souborů (%s).", uloha.pocet, Velikost(uloha.hotovo))
 		}
@@ -489,11 +596,14 @@ func Kopiruj(z, na string, zdroje []string, cil string, prepsat bool) error {
 	return nil
 }
 
+// kopiruj: chyba u jednoho souboru už nezastaví celé kopírování (záloha /home skončila na prvním divném jménu) –
+// chyby se sečtou a ukážou na konci; zrušení zastaví hned.
 func kopiruj(zs, cs strana, sez []polozkaKopie) error {
+	var chyby []string
 	for _, k := range sez {
 		if k.slozka {
 			if err := cs.MkdirAll(k.na); err != nil {
-				return fmt.Errorf("složku %s nejde vytvořit: %s", k.na, chybaCesty(err))
+				chyby = append(chyby, fmt.Sprintf("složku %s nejde vytvořit: %s", k.na, chybaCesty(err)))
 			}
 			continue
 		}
@@ -501,13 +611,24 @@ func kopiruj(zs, cs strana, sez []polozkaKopie) error {
 		uloha.soubor = k.na
 		uloha.mu.Unlock()
 		if err := kopirujSoubor(zs, cs, k, uloha); err != nil {
-			return err
+			if errors.Is(err, errZruseno) {
+				return err
+			}
+			chyby = append(chyby, err.Error())
+			continue
 		}
 		uloha.mu.Lock()
 		uloha.pocet++
 		uloha.mu.Unlock()
 	}
-	return nil
+	if len(chyby) == 0 {
+		return nil
+	}
+	n := len(chyby)
+	if n > 5 {
+		chyby = append(chyby[:5], fmt.Sprintf("… a další (%d)", n-5))
+	}
+	return fmt.Errorf("Nepovedlo se %d: %s", n, strings.Join(chyby, "; "))
 }
 
 // ErrExistuje: v cíli už soubory se stejným jménem jsou – okno se zeptá, jestli přepsat.

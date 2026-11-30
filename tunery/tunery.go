@@ -44,7 +44,7 @@ type Stav struct {
 const cteni = `cat /proc/bus/nim_sockets 2>/dev/null; echo "@@SET"
 grep '^config\.Nims\.' /etc/enigma2/settings 2>/dev/null; echo "@@SAT"
 grep -o '<sat [^>]*>' /etc/tuxbox/satellites.xml 2>/dev/null; echo "@@DVBS"
-grep -ac 'dvbs' /usr/lib/enigma2/python/Components/NimManager.py* 2>/dev/null | head -1`
+grep -ac 'dvbs' /usr/lib/enigma2/python/Components/NimManager.py* 2>/dev/null | head -n 1`
 
 var reSock = regexp.MustCompile(`^NIM Socket (\d+):`)
 var reSat = regexp.MustCompile(`name="([^"]*)".*position="(-?\d+)"`)

@@ -30,13 +30,36 @@ var fsVestavene = []FsPosk{{"Skylink Czech Republic", false, 235}, {"Skylink Slo
 
 var fsTunerPoz = map[string][]int{} // tuner → družice (z posledního připojení)
 
+// OBRAZY_V1: plugin Fast Scan v OpenPLi zná poskytovatele pod krátkými jmény („Skylink CZ“), openATV pod dlouhými
+// („Skylink Czech Republic“). V okně se používají dlouhá, do přijímače se zapíše jméno, které zná jeho plugin.
+var fsKratke bool
+
+var kratkaJmena = map[string]string{"Skylink Czech Republic": "Skylink CZ", "Skylink Slovak Republic": "Skylink SK",
+	"FreeSAT Czech Republic": "FreeSAT CZ", "FreeSAT Slovak Republic": "FreeSAT SK"}
+
+// SouborPrehledu: userbouquet.<jméno bez mezer> podle jména, pod kterým poskytovatele zná plugin (bez .tv/.radio)
+func SouborPrehledu(posk string) string {
+	return "userbouquet." + strings.ReplaceAll(JmenoProPlugin(posk), " ", "")
+}
+
+// JmenoProPlugin: jméno poskytovatele tak, jak ho zná plugin Fast Scan v připojeném přijímači
+func JmenoProPlugin(posk string) string {
+	if k, ok := kratkaJmena[posk]; ok && fsKratke {
+		return k
+	}
+	return posk
+}
+
 // Skript pro přijímač: tunery s družicemi, současné volby
 const fsInfoSkript = `S=/etc/enigma2/settings
-grep -h '^config.misc.fastscan.last_configuration=' $S 2>/dev/null | head -1 | sed 's/^config.misc.fastscan.last_configuration=/fsk=/'
-for n in $(grep -o '^config\.Nims\.[0-9]*\.dvbs\.' $S | cut -d. -f3 | sort -un); do
- grep -q "^config\.Nims\.$n\.dvbs\.configMode=nothing" $S && continue
- poz=$(grep -E "^config\.Nims\.$n\.dvbs\.(diseqc[ABCD]|longitude|orbital_position|advanced\.sat\.[0-9]+\.)" $S | grep -oE '=[0-9]+$|\.sat\.[0-9]+\.' | tr -d '=.sat' | grep -vE '^(3601|3600|0|)$' | sort -un | tr '\n' ',')
- echo "fst=$n|$(sed -n "/^NIM Socket $n:/,/^NIM Socket/{s/^[[:space:]]*Name: //p}" /proc/bus/nim_sockets 2>/dev/null | head -1)|$poz"
+f=$(ls /usr/lib/enigma2/python/Plugins/SystemPlugins/FastScan/plugin.py* 2>/dev/null | head -n 1)
+[ -n "$f" ] && ! grep -aq "Skylink Czech Republic" "$f" && grep -aq "Skylink CZ" "$f" && echo "fsjm=kratke"
+grep -h '^config.misc.fastscan.last_configuration=' $S 2>/dev/null | head -n 1 | sed 's/^config.misc.fastscan.last_configuration=/fsk=/'
+# OBRAZY_V1: openATV config.Nims.N.dvbs.…, OpenPLi (FBC bez multitype) config.Nims.N.… – obojí
+for n in $(grep -oE '^config\.Nims\.[0-9]+\.' $S | cut -d. -f3 | sort -un); do
+ grep -qE "^config\.Nims\.$n\.(dvbs\.)?configMode=nothing" $S && continue
+ poz=$(grep -E "^config\.Nims\.$n\.(dvbs\.)?(diseqc[ABCD]|longitude|orbital_position|advanced\.sat\.[0-9]+\.)" $S | grep -oE '=[0-9]+$|\.sat\.[0-9]+\.' | tr -d '=.sat' | grep -vE '^(3601|3600|0|)$' | sort -un | tr '\n' ',')
+ echo "fst=$n|$(sed -n "/^NIM Socket $n:/,/^NIM Socket/{s/^[[:space:]]*Name: //p}" /proc/bus/nim_sockets 2>/dev/null | head -n 1)|$poz"
 done`
 
 var reFsKonf = regexp.MustCompile(`^\(\s*'(\d+)',\s*'([^']+)',\s*(True|False),\s*(True|False),\s*(True|False),\s*(True|False)\s*\)$`)
@@ -46,6 +69,7 @@ func Info(m map[string]any) {
 	o, _ := box.Prikaz(fsInfoSkript)
 	tunery := []map[string]any{}
 	fsTunerPoz = map[string][]int{}
+	fsKratke = strings.Contains(o, "fsjm=kratke")
 	konf := map[string]any{}
 	for _, r := range strings.Split(o, "\n") {
 		k, v, ok := strings.Cut(strings.TrimSpace(r), "=")
@@ -74,7 +98,13 @@ func Info(m map[string]any) {
 			tunery = append(tunery, map[string]any{"cislo": p[0], "nazev": fmt.Sprintf("Tuner %c", 'A'+rune(c)), "typ": p[1], "druzice": strings.ReplaceAll(strings.Join(dr, ", "), ".", ",")})
 		case "fsk":
 			if x := reFsKonf.FindStringSubmatch(strings.TrimSpace(v)); x != nil {
-				konf = map[string]any{"tuner": x[1], "posk": x[2], "hd": x[3] == "True", "cisla": x[4] == "True", "nazvy": x[5] == "True", "radio": x[6] == "True"}
+				posk := x[2]
+				for dl, kr := range kratkaJmena {
+					if posk == kr {
+						posk = dl
+					}
+				}
+				konf = map[string]any{"tuner": x[1], "posk": posk, "hd": x[3] == "True", "cisla": x[4] == "True", "nazvy": x[5] == "True", "radio": x[6] == "True"}
 			}
 		}
 	}
@@ -136,7 +166,7 @@ func Nastav(v Volby, p *prubeh.Prubeh) error {
 			return errors.New(v.Posk + ": žádný tuner nemá jeho družici")
 		}
 	}
-	hodnota := fmt.Sprintf("('%s', '%s', %s, %s, %s, %s)", v.Tuner, v.Posk, pyBool(v.HD), pyBool(v.Cisla), pyBool(v.NazvyFS), pyBool(v.Radio))
+	hodnota := fmt.Sprintf("('%s', '%s', %s, %s, %s, %s)", v.Tuner, JmenoProPlugin(v.Posk), pyBool(v.HD), pyBool(v.Cisla), pyBool(v.NazvyFS), pyBool(v.Radio))
 	nove := noveVolby(v)
 	reOK := regexp.MustCompile(`"result":\s*true`)
 	ulozit := func(k, h string) bool {
@@ -168,7 +198,7 @@ func Nastav(v Volby, p *prubeh.Prubeh) error {
 		p.Zapis("Volby Fast Scanu jsou zapsané přímo v nastavení přijímače (webové rozhraní je nepřijalo), GUI se restartovalo.")
 	}
 	p.Zapis("Fast Scan: " + Jmeno(v.Posk) + ", tuner " + string(rune('A'+atoi(v.Tuner))) + ".")
-	fsSoubor = "userbouquet." + strings.ReplaceAll(v.Posk, " ", "") + ".tv"
+	fsSoubor = SouborPrehledu(v.Posk) + ".tv"
 	return nil
 }
 

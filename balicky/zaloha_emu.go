@@ -209,8 +209,11 @@ func ObnovEmu(data []byte, cil string) (string, error) {
 			}
 		}
 	}
+	// OBNOVA_CIL_V1 (29. 11. 2026, uživatel: „openpli nejde rozbalit záloha oscam – neznámá cílová složka“): nabídka
+	// „Obnovit do“ v okně zůstávala z předchozího přijímače/image, když nový žádnou konfiguraci neměl. Okno ji teď
+	// vždy přestaví; složku, kterou OSCam v tomto přijímači nepoužívá, dál nepřijmout (konfigurace by skončila jinde).
 	if !znamCil {
-		return "", errors.New("neznámá cílová složka")
+		return "", errors.New("složka " + cil + " v přijímači není složkou softcamu – načti seznam znovu tlačítkem Obnovit a vyber složku z něj, nebo „původní místa ze zálohy“")
 	}
 	soub, err := rozeberZalohuEmu(data, povolene, cil)
 	if err != nil {

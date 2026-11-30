@@ -130,6 +130,9 @@ func zalohaPC(z zdrojZalohy, popis string, p *prubeh.Prubeh) (chyba error) {
 	if !ok {
 		return errors.New("přijímač není připojený")
 	}
+	if err := box.Zajisti(p.Zapis, box.Bzip2); err != nil { // NASTROJE_V1: OpenPLi nemá bzip2
+		return err
+	}
 	k, err := box.Vytoc(ip, heslo)
 	if err != nil {
 		return errors.New("druhé spojení s přijímačem se nepodařilo: " + err.Error())
