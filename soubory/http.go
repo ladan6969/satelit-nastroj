@@ -98,6 +98,20 @@ func Pridej(m *http.ServeMux, h web.H) {
 		}
 		h.JSN(w, map[string]any{"text": t})
 	})
+	m.HandleFunc("/fs/obrazek", func(w http.ResponseWriter, r *http.Request) { // NAHLED_OBR_V1
+		if !h.Smi(w, r) {
+			return
+		}
+		b, typ, err := CtiObrazek(r.URL.Query().Get("strana"), r.URL.Query().Get("cesta"))
+		if err != nil {
+			h.Chyba(w, err)
+			return
+		}
+		w.Header().Set("Content-Type", typ)
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Write(b)
+	})
 	m.HandleFunc("/fs/ulozit", func(w http.ResponseWriter, r *http.Request) {
 		var q struct{ Strana, Cesta, Obsah string }
 		if post(w, r, &q, maxText*2) {

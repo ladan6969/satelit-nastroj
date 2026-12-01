@@ -55,6 +55,19 @@ func TestVyberExte(t *testing.T) {
 	}
 }
 
+func TestRozeberStroj(t *testing.T) {
+	for _, c := range []struct {
+		d, u string
+		dm   bool
+	}{{"U=armv7l\nE=1\n", "armv7l", false}, {"U=aarch64\nE=2\n", "aarch64", false}, {"U=aarch64\nE=1\n", "armv7l", false},
+		{"ANO\nU=aarch64\nE=2\n", "aarch64", true}, {"U=mips\nE=1", "mips", false}, {"U=aarch64\nE=\n", "aarch64", false}} {
+		dm, u := rozeberStroj(c.d)
+		if dm != c.dm || u != c.u {
+			t.Errorf("%q: %v %q", c.d, dm, u)
+		}
+	}
+}
+
 func TestStatus(t *testing.T) {
 	o := "dreamos=0\nPackage: exteplayer3\nVersion: 188\nStatus: install user installed\nArchitecture: cortexa15hf\n\nPackage: curl\nVersion: 8.9.1-r0\nStatus: deinstall ok not-installed\n\nPackage: enigma2-plugin-extensions-archivczsk\nStatus: install ok installed\nVersion: 3.9.5\n"
 	n := rozeberStatus(o)

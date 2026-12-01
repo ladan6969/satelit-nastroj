@@ -162,6 +162,28 @@ func Pridej(m *http.ServeMux, h web.H) {
 		}
 		h.JSN(w, map[string]any{"potrebaMB": potreba, "disk": disk, "disky": disky, "ramMB": ram, "pamet": disk == Pamet, "primo": disk == "primo"})
 	})
+	m.HandleFunc("/img/online/recovery", func(w http.ResponseWriter, r *http.Request) { // RECOVERY_V1
+		if !h.Smi(w, r) {
+			return
+		}
+		d, err := RecoveryInfo(r.URL.Query().Get("odkaz"))
+		if err != nil {
+			h.Chyba(w, err)
+			return
+		}
+		h.JSN(w, d)
+	})
+	m.HandleFunc("/img/online/recovery/priprav", func(w http.ResponseWriter, r *http.Request) {
+		var q struct{ Odkaz, Disk string }
+		if !h.Smi(w, r) || r.Method != "POST" || h.Cti(r, &q) != nil {
+			return
+		}
+		if err := PripravRecovery(q.Odkaz, q.Disk); err != nil {
+			h.Chyba(w, err)
+			return
+		}
+		h.JSN(w, map[string]any{})
+	})
 	m.HandleFunc("/img/online/flash", func(w http.ResponseWriter, r *http.Request) {
 		var q struct {
 			Odkaz string

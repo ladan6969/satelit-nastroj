@@ -51,9 +51,9 @@
     $('irpl').hidden = r.modelSedi; $('irp').checked = false; misto(r);
     var sl = $('iss'); sl.innerHTML = ''; $('isl').hidden = !(IP && IP.multi);
     if (IP && IP.multi) {
-      IP.sloty.forEach(function (x) { var o = el('option', '', 'Slot ' + x.cislo + ' – ' + (x.aktualni ? 'běžící: ' : '') + popisSlotu(x) + (x.image && !x.aktualni ? ' (přepíše se)' : '')); o.value = x.cislo; sl.appendChild(o) });
+      IP.sloty.forEach(function (x) { var o = el('option', '', 'Slot ' + x.cislo + ' – ' + (x.aktualni ? 'běžící: ' : '') + popisSlotu(x) + (x.usb && !x.aktualni && !x.usbok ? ' – na USB flashce, flashka není připojená' : (x.usb && !x.aktualni ? ' (na USB flashce)' : '') + (x.image && !x.aktualni ? ' (přepíše se)' : ''))); if (x.usb && !x.aktualni && !x.usbok) o.disabled = true; o.value = x.cislo; sl.appendChild(o) });
       // předvolit volný slot, jinak první neběžící
-      var jiny = IP.sloty.filter(function (x) { return !x.aktualni && !x.image })[0] || IP.sloty.filter(function (x) { return !x.aktualni })[0]; if (jiny) sl.value = jiny.cislo; slot()
+      var jiny = IP.sloty.filter(function (x) { return !x.aktualni && !x.image && !x.usb })[0] || IP.sloty.filter(function (x) { return !x.aktualni && !x.usb })[0] || IP.sloty.filter(function (x) { return !x.aktualni && x.usbok })[0]; if (jiny) sl.value = jiny.cislo; slot()
     }
   }
   function popisSlotu(x) { return x.image ? x.image + (x.sestaveni ? ' (' + x.sestaveni + ')' : '') : 'prázdný' }
@@ -64,7 +64,8 @@
       var i = el('span', 'si', popisSlotu(x)); if (!x.image) i.className = 'si s'; r.appendChild(i);
       if (x.aktualni) r.appendChild(el('span', 'tag', 'běží'));
       else if (!x.image) r.appendChild(el('span', 'tag pr', 'volný'));
-      if (!x.aktualni) { var n = el('button', x.image ? 'm' : 'm', 'Nahrát image…'); n.type = 'button'; n.onclick = function () { doSlotu(x.cislo) }; r.appendChild(n) }
+      if (x.usb) { var tu = el('span', 'tag usb', x.usbok || x.aktualni ? 'USB' : 'USB – flashka není připojená'); tu.title = 'Slot je na USB flashce (kernel i systém na jejích oddílech).'; r.appendChild(tu) }
+      if (!x.aktualni && (!x.usb || x.usbok)) { var n = el('button', x.image ? 'm' : 'm', 'Nahrát image…'); n.type = 'button'; n.onclick = function () { doSlotu(x.cislo) }; r.appendChild(n) }
       if (!x.aktualni && x.image) {
         var b = el('button', 'd', 'Spustit tento slot'); b.type = 'button';
         b.onclick = function () {
@@ -72,6 +73,7 @@
           post('/img/slot', { Slot: x.cislo }, function (d) { zpr.className = (!d || d.chyba) ? 'err' : 'ok'; zpr.textContent = !d ? 'Program neodpovídá.' : (d.chyba || d.zprava) })
         };
         r.appendChild(b);
+        if (x.usb && !x.usbok) { u.appendChild(r); return }
         var v = el('button', 'm mx', 'Vyprázdnit'); v.type = 'button';
         v.onclick = function () {
           if (!confirm('Smazat image ' + popisSlotu(x) + ' ze slotu ' + x.cislo + '? Slot zůstane prázdný, nastavení a pluginy v něm se ztratí.')) return;
@@ -96,7 +98,7 @@
     $('pp').hidden = false; $('ppz').textContent = '';
     $('ppi').innerHTML = ''; $('pps').innerHTML = '';
     var radek = function (k, v) { var r = el('div', 'slr'); r.appendChild(el('b', '', k)); r.appendChild(el('span', 'si', v)); $('ppi').appendChild(r); return r };
-    radek('Model', (d.model || '?') + ' · ' + ip);
+    radek('Model', (d.nazev ? d.nazev + (d.model ? ' (' + d.model + ')' : '') : (d.model || '?')) + ' · ' + ip);
     radek('Image', d.image || '?');
     var dr = radek('Disky', 'Načítám…'), mb = radek('Multiboot', 'Zjišťuji, co je ve slotech…');
     jq('/img/info', null, function (x) {
@@ -165,8 +167,8 @@
     var s = $('ios'); s.innerHTML = '';
     $('ioss').hidden = !(IP && IP.multi);
     if (!IP || !IP.multi) { $('iorsl').hidden = true; return }
-    IP.sloty.forEach(function (x) { var o = el('option', '', 'Slot ' + x.cislo + ' – ' + (x.aktualni ? 'běžící: ' : '') + popisSlotu(x) + (x.image && !x.aktualni ? ' (přepíše se)' : '')); o.value = x.cislo; s.appendChild(o) });
-    var v = IP.sloty.filter(function (x) { return !x.aktualni && !x.image })[0] || IP.sloty.filter(function (x) { return !x.aktualni })[0]; if (v) s.value = v.cislo; onSlot()
+    IP.sloty.forEach(function (x) { var o = el('option', '', 'Slot ' + x.cislo + ' – ' + (x.aktualni ? 'běžící: ' : '') + popisSlotu(x) + (x.usb && !x.aktualni && !x.usbok ? ' – na USB flashce, flashka není připojená' : (x.usb && !x.aktualni ? ' (na USB flashce)' : '') + (x.image && !x.aktualni ? ' (přepíše se)' : ''))); if (x.usb && !x.aktualni && !x.usbok) o.disabled = true; o.value = x.cislo; s.appendChild(o) });
+    var v = IP.sloty.filter(function (x) { return !x.aktualni && !x.image && !x.usb })[0] || IP.sloty.filter(function (x) { return !x.aktualni && !x.usb })[0] || IP.sloty.filter(function (x) { return !x.aktualni && x.usbok })[0]; if (v) s.value = v.cislo; onSlot()
   }
   function onSlot() { var x = IP && IP.sloty.filter(function (s) { return s.cislo === +$('ios').value })[0]; $('iors').disabled = !x || x.aktualni; $('iorsl').hidden = !IP || !IP.multi }
   $('ios').onchange = function () { onSlot(); onMisto() };
@@ -188,7 +190,7 @@
   }
   function onVerze() {
     var f = $('iof'); f.innerHTML = ''; var x = ON && ON[+$('iov').value]; if (!x) return;
-    x.soubory.forEach(function (s, i) { var o = el('option', '', s.nazev + (s.datum ? ' · ' + datumOn(s.datum) : '') + (s.vel ? ' · ' + velMB(s.vel) : '') + (i === 0 ? ' · nejnovější' : '')); o.value = i; f.appendChild(o) }); onMisto()
+    x.soubory.forEach(function (s, i) { var o = el('option', '', s.nazev + (s.datum ? ' · ' + datumOn(s.datum) : '') + (s.vel ? ' · ' + velMB(s.vel) : '') + (i === 0 ? ' · nejnovější' : '')); o.value = i; f.appendChild(o) }); onMisto(); rcNacti()
   }
   function vybrany() { var x = ON && ON[+$('iov').value]; return x && x.soubory[+$('iof').value] }
   function onMisto() {
@@ -201,7 +203,27 @@
       else { m.className = 'err'; m.textContent = 'V přijímači není místo (potřeba asi ' + d.potrebaMB + ' MB' + (d.disky.length ? ', volno jen ' + d.disky.map(function (k) { return k.cesta + ' ' + k.volnoMB + ' MB' }).join(', ') : ', žádný disk ani USB') + ', v paměti volno ' + d.ramMB + ' MB; vnitřní paměť použít nejde, image ji celou přepisuje). ' + (IP && IP.nepripojene && IP.nepripojene.length ? 'Flashka je zasunutá, ale nepřipojená – připoj ji tlačítkem Připojit flashku v sekci Nahrát image ze ZIPu. Nebo vlož' : 'Vlož') + ' do přijímače USB flashku s aspoň ' + d.potrebaMB + ' MB volného místa a klikni na Zkontrolovat místo znovu.'; $('ionb').disabled = true }
     })
   }
-  $('iod').onchange = onSeznam; $('iov').onchange = onVerze; $('iof').onchange = onMisto; $('iomz').onclick = onMisto;
+  // RECOVERY_V1: u starého image (ofgwrite běžící systém nezapíše) nabídnout obnovu z USB přes bootloader
+  var RC = null;
+  function rcNacti() {
+    var s = vybrany(), b = $('irc'); b.hidden = true; RC = null; if (!s) return;
+    fetch('/img/online/recovery?t=' + T + '&odkaz=' + encodeURIComponent(s.odkaz)).then(function (r) { return r.json() }).catch(function () { return null }).then(function (d) {
+      if (!d || d.chyba || !d.dostupne || !d.staryOfgwrite || s !== vybrany()) return;
+      RC = d; b.hidden = false;
+      $('irct').textContent = 'Tento přijímač má starý image a ofgwrite ' + (d.ofgwrite || '?') + ' – zápis do běžícího systému by skončil chybou „Error switching runmode“. K vybranému image je obnova z USB (' + d.nazev + ', ' + d.velMB + ' MB): program ji nahraje do kořene FAT32 flashky v přijímači. Nahrání pak spustí člověk u přijímače: vypnout, podržet tlačítko standby na přijímači a zapnout (na displeji „Updt“), na televizi vybrat Recovery From USB. Přepíše se celá vnitřní paměť – systém, nastavení, kanály i multiboot.';
+      var sel = $('ircd'); sel.innerHTML = '';
+      (d.disky || []).forEach(function (k) { var o = el('option', '', k.cesta + ' (FAT32, volno ' + k.volnoMB + ' MB)'); o.value = k.cesta; sel.appendChild(o) });
+      if (!(d.disky || []).length) { var o = el('option', '', 'V přijímači není připojená FAT32 flashka'); o.value = ''; sel.appendChild(o) }
+      $('ircb').disabled = !(d.disky || []).length
+    })
+  }
+  $('ircb').onclick = function () {
+    var s = vybrany(), z = $('ircz'), disk = $('ircd').value; if (!s || !RC || !disk) return;
+    if (!confirm('Stáhnout ' + RC.nazev + ' (' + RC.velMB + ' MB) a nahrát obnovu do kořene flashky ' + disk + '? Na přijímači se zatím nic nepřepíše – to až u přijímače přes Recovery From USB.')) return;
+    z.textContent = ''; ukazPrubeh(z);
+    post('/img/online/recovery/priprav', { Odkaz: s.odkaz, Disk: disk }, function (d) { if (!d || d.chyba) { $('ipr').hidden = true; return chyba(z, (d && d.chyba) || 'Program neodpovídá.') } stav() })
+  };
+  $('iod').onchange = onSeznam; $('iov').onchange = onVerze; $('iof').onchange = function () { onMisto(); rcNacti() }; $('iomz').onclick = onMisto;
   $('ionb').onclick = function () {
     var s = vybrany(), z = $('ionz'); if (!s) return chyba(z, 'Vyber image.');
     var nn = $('ionn').checked, multi = IP && IP.multi, slot = multi ? +$('ios').value : 0;
@@ -221,7 +243,7 @@
     $('izss').hidden = !(IP && IP.multi);
     var dk = IP && IP.disky && IP.disky.length; $('izkbl').hidden = !dk; if (!dk) document.querySelector('input[name=izk][value=pc]').checked = true;
     if (dk) $('izkb').textContent = 'Na disk přijímače (' + IP.disky.map(function (x) { return x.cesta }).join(', ') + ')';
-    if (IP && IP.multi) IP.sloty.filter(function (x) { return x.image }).forEach(function (x) { var o = el('option', '', 'Slot ' + x.cislo + ' – ' + popisSlotu(x) + (x.aktualni ? ' (běží)' : '')); o.value = x.cislo; if (x.aktualni) o.selected = true; s.appendChild(o) });
+    if (IP && IP.multi) IP.sloty.filter(function (x) { return x.image }).forEach(function (x) { var o = el('option', '', 'Slot ' + x.cislo + ' – ' + popisSlotu(x) + (x.aktualni ? ' (běží)' : '') + (x.usb ? ' – na USB flashce, zálohu zatím neumíme' : '')); o.value = x.cislo; if (x.usb) o.disabled = true; if (x.aktualni) o.selected = true; s.appendChild(o) });
     var l = $('izl'); l.innerHTML = ''; l.className = '';
     var zal = (IP && IP.zipy || []).filter(function (z) { return jeZaloha(z.jmeno) }); $('izsvl').hidden = !zal.length;
     if (zal.length) $('izsv').textContent = 'Smazat všechny zálohy image v přijímači (' + zal.length + ', ' + Math.round(zal.reduce(function (a, z) { return a + z.vel }, 0) / 1048576) + ' MB)';

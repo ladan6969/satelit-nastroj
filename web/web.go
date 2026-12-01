@@ -8,7 +8,7 @@ import (
 	"net/http"
 )
 
-//go:embed *.html *.js *.css *.txt
+//go:embed *.html *.js *.css *.txt *.json
 var Soubory embed.FS
 
 // H: pomocníci, které modul dostane při registraci (Pridej).

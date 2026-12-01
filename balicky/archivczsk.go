@@ -74,6 +74,27 @@ type asset struct {
 	Size int64  `json:"size"`
 }
 
+// rozeberStroj: výstup příkazu v instalujArchiv → (DreamOS, procesor pro výběr balíku); 64bitový procesor s 32bitovým
+// systémem se bere jako armv7l (SYSTEM_BITY_V1).
+func rozeberStroj(d string) (bool, string) {
+	dreamos, u, e := false, "", ""
+	for _, r := range strings.Split(d, "\n") {
+		r = strings.TrimSpace(r)
+		switch {
+		case r == "ANO":
+			dreamos = true
+		case strings.HasPrefix(r, "U="):
+			u = strings.TrimSpace(r[2:])
+		case strings.HasPrefix(r, "E="):
+			e = strings.TrimSpace(r[2:])
+		}
+	}
+	if (u == "aarch64" || u == "arm64") && e == "1" {
+		u = "armv7l"
+	}
+	return dreamos, u
+}
+
 // extePlayerBalik: vylepšený exteplayer3 pro procesor přijímače (uname -m) a balíčkovací systém
 func extePlayerBalik(uname string, dreamos bool) (string, asset, error) {
 	b, err := stahni(ExtePlayerAPI, 1<<20)
@@ -154,9 +175,10 @@ func InstalujArchiv(v VolbyArchiv) error {
 }
 
 func instalujArchiv(v VolbyArchiv, p *prubeh.Prubeh) error {
-	d, _ := box.Prikaz("[ -e /usr/bin/dpkg ] && echo ANO; uname -m")
-	dreamos := strings.Contains(d, "ANO")
-	uname := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(d), "ANO"))
+	// SYSTEM_BITY_V1: uname -m říká procesor, ne systém – 64bitový procesor může mít 32bitový systém (balík aarch64 by nešel).
+	// Třída ELF programu /bin/sh (5. bajt: 1 = 32 bitů, 2 = 64 bitů) přes dd + tr – busybox všude, bez od/hexdump/head -c.
+	d, _ := box.Prikaz(`[ -e /usr/bin/dpkg ] && echo ANO; echo "U=$(uname -m)"; echo "E=$(dd if=/bin/sh bs=1 skip=4 count=1 2>/dev/null | tr '\001\002' '12')"`)
+	dreamos, uname := rozeberStroj(d)
 	var feed []string
 	for _, x := range []struct {
 		ano bool

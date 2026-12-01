@@ -82,7 +82,7 @@ func ulozSrvid(f string, data []byte) error {
 	return nil
 }
 
-func Nahraj(dir string, p *prubeh.Prubeh) error {
+func Nahraj(dir string, srvid2 bool, p *prubeh.Prubeh) error {
 	f, err := souborSrvid(dir)
 	if err != nil {
 		return err
@@ -112,13 +112,23 @@ func Nahraj(dir string, p *prubeh.Prubeh) error {
 	if err := ulozSrvid(f, data); err != nil {
 		return err
 	}
-	// kdo používá srvid2 (má přednost před srvid), dostane nová jména i tam; .pred-canalplus = verze 0.1.4 ho jen odsunula
+	// kdo používá srvid2 (má přednost před srvid), dostane nová jména i tam; .pred-canalplus = verze 0.1.4 ho jen odsunula.
+	// SRVID2_NOVY_V1 (30. 11. 2026, uživatel: „a co když nemá srvid2 a chce ho používat“): volba srvid2 ho vytvoří;
+	// značka .novy-e2studio = soubor předtím nebyl → Vrátit zpět ho smaže.
 	s2 := f + "2"
-	if o, _ := box.Prikaz(`[ -f "` + s2 + `" ] || [ -f "` + s2 + `.pred-canalplus" ] && echo ANO`); strings.Contains(o, "ANO") {
+	o, _ := box.Prikaz(`[ -f "` + s2 + `" ] || [ -f "` + s2 + `.pred-canalplus" ] && echo ANO`)
+	if bylo := strings.Contains(o, "ANO"); bylo || srvid2 {
+		if !bylo {
+			box.Prikaz(`: > "` + s2 + `.novy-e2studio"`)
+		}
 		if err := ulozSrvid(s2, naSrvid2(data)); err != nil {
 			return err
 		}
-		p.Zapis("Nová jména jsou uložená i v " + s2 + ".")
+		if bylo {
+			p.Zapis("Nová jména jsou uložená i v " + s2 + ".")
+		} else {
+			p.Zapis("Vytvořen " + s2 + " – OSCam teď bere jména jen z něj (oscam.srvid zůstává jako záloha).")
+		}
 	}
 	p.Zapis("Jména kanálů jsou uložená v " + f + "." + restartSoftcam(p))
 	return nil
@@ -129,7 +139,7 @@ func Vrat(dir string, p *prubeh.Prubeh) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	o, _ := box.Prikaz(`f="` + f + `"; if [ -f "$f.pred-canalplus" ]; then cp -p "$f.pred-canalplus" "$f" && echo HOTOVO; else echo ZADNA; fi; s2="${f}2"; if [ -f "$s2.pred-canalplus" ]; then cp -p "$s2.pred-canalplus" "$s2"; fi`)
+	o, _ := box.Prikaz(`f="` + f + `"; if [ -f "$f.pred-canalplus" ]; then cp -p "$f.pred-canalplus" "$f" && echo HOTOVO; else echo ZADNA; fi; s2="${f}2"; if [ -f "$s2.pred-canalplus" ]; then cp -p "$s2.pred-canalplus" "$s2"; elif [ -f "$s2.novy-e2studio" ]; then rm -f "$s2" "$s2.novy-e2studio"; fi`)
 	if !strings.Contains(o, "HOTOVO") {
 		return "", errors.New("záloha souboru srvid v této složce není")
 	}

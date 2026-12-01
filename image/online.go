@@ -176,8 +176,8 @@ func Misto(vel int64, slot int) (potrebaMB int64, disk string, disky []Disk, ram
 	}
 	potrebaMB = vel/1048576 + 150
 	disk = p.KamRozbalit(potrebaMB, "")
-	if (disk == "" || disk == Pamet) && muzePrimo(nil, p, slot) {
-		disk = "primo"
+	if (disk == "" || disk == Pamet || (p.Multi && slot > 0 && strings.HasPrefix(slotRoot(slot), "/dev/sd"))) && muzePrimo(nil, p, slot) {
+		disk = "primo" // USB slot vždy přímo (USB_SLOT_V2)
 	}
 	return potrebaMB, disk, p.Disky, p.RamMB, nil
 }

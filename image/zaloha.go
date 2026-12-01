@@ -25,9 +25,35 @@ const zalohaSkript = "/tmp/e2studio-zaloha.sh"
 
 var reInfo = regexp.MustCompile(`(?m)^([a-z]+)='?([^'\n]*)'?\s*$`)
 
-// enigmaInfo: /usr/lib/enigma.info (openATV 7+, OpenPLi 9+)
+// BOXBRANDING_V1 (30. 11. 2026, hlášení „přijímač nemá /usr/lib/enigma.info (starší image)“): openATV 6.x a OpenPLi 7/8
+// mají tytéž údaje v Python modulu boxbranding (ověřeno na openATV 6.4 gbue4k v chrootu) – vypíše je ve formátu enigma.info.
+// Pozor na jména: enigma.info machinebuild = getMachineMake (gbue4k), model = getMachineBuild (gb7252).
+const boxbrandingSkript = `P=$(command -v python3 || command -v python || command -v python2) || exit 0
+$P - 2>/dev/null <<'E2S'
+import sys
+sys.path.insert(0, "/usr/lib/enigma2/python")
+try:
+	import boxbranding as b
+except Exception:
+	sys.exit(0)
+for k, f in (("imagedir", "getImageFolder"), ("kernelfile", "getMachineKernelFile"), ("rootfile", "getMachineRootFile"),
+		("mtdkernel", "getMachineMtdKernel"), ("mtdrootfs", "getMachineMtdRoot"), ("machinebuild", "getMachineMake"),
+		("model", "getMachineBuild"), ("distro", "getImageDistro"), ("imageversion", "getImageVersion"),
+		("imagebuild", "getImageBuild"), ("displaybrand", "getMachineBrand"), ("brand", "getBrandOEM")):
+	try:
+		print("%s='%s'" % (k, getattr(b, f)()))
+	except Exception:
+		pass
+E2S`
+
+// enigmaInfo: /usr/lib/enigma.info (openATV 7+, OpenPLi 9+), u starších image z modulu boxbranding
 func enigmaInfo() map[string]string {
 	o, _ := box.Prikaz("cat /usr/lib/enigma.info 2>/dev/null")
+	if !strings.Contains(o, "imagedir=") {
+		if b, _ := box.Prikaz(boxbrandingSkript); strings.Contains(b, "imagedir=") {
+			o = b
+		}
+	}
 	m := map[string]string{}
 	for _, x := range reInfo.FindAllStringSubmatch(o, -1) {
 		m[x[1]] = strings.TrimSpace(x[2])
@@ -53,7 +79,7 @@ func zaloha(slot int, naPC bool, p *prubeh.Prubeh) error {
 	ei := enigmaInfo()
 	imagedir, kfile, rfile := ei["imagedir"], ei["kernelfile"], ei["rootfile"]
 	if imagedir == "" || kfile == "" || rfile == "" {
-		return errors.New("přijímač nemá /usr/lib/enigma.info (starší image) – zálohu udělej v přijímači v menu Software → Záloha image")
+		return errors.New("přijímač nemá /usr/lib/enigma.info ani modul boxbranding (hodně starý image) – zálohu udělej v přijímači v menu Software → Záloha image")
 	}
 	if err := box.Zajisti(p.Zapis, box.Bzip2); err != nil { // NASTROJE_V1: OpenPLi nemá bzip2
 		return err
@@ -84,6 +110,9 @@ func zaloha(slot int, naPC bool, p *prubeh.Prubeh) error {
 		}
 		if sl.Image == "" {
 			return errors.New("slot je prázdný, není co zálohovat")
+		}
+		if sl.Usb { // USB_SLOT_V1: kernel USB slotu neumíme najít – záloha by vzala kernel z vnitřní paměti
+			return errors.New("slot je na USB flashce – jeho zálohu E2 Studio zatím neumí; udělej ji v přijímači v menu Software → Záloha image")
 		}
 		o, _ := box.Prikaz(box.BootNajdi + fmt.Sprintf("f=$B/STARTUP_%d\n", slot) + SkriptOddilySlotu + box.BootKonec)
 		for _, r := range strings.Split(o, "\n") {

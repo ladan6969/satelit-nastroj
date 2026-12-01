@@ -4,7 +4,8 @@ package image
 // přijímače z pc potřebuje také flashku?“ → „ano“). Jako ofgwrite u neběžícího slotu, jen data neleží v přijímači:
 // rootfs.tar.bz2 teče přes SSH do `bzip2 -dc | tar x` rovnou do slotu, kernel.bin přes `dd` na kernelový oddíl slotu.
 // Slot s vlastním oddílem (rootfsN) se nejdřív naformátuje (mkfs.ext4 -F, stejně jako ofgwrite); slot v podsložce
-// sdíleného oddílu (rootsubdir=linuxrootfsN) se neformátuje, smaže se jen obsah jeho podsložky. Jen eMMC (mmcblk),
+// sdíleného oddílu (rootsubdir=linuxrootfsN) se neformátuje, smaže se jen obsah jeho podsložky. eMMC (mmcblk) a od
+// 30. 11. 2026 i USB slot (kernel i rootfs na oddílech flashky, USB_SLOT_V2),
 // běžící slot se tímto způsobem nikdy nepřepisuje (kontrola proti /proc/cmdline i proti kernelu běžícího slotu).
 
 import (
@@ -26,12 +27,17 @@ import (
 )
 
 var reMMC = regexp.MustCompile(`^/dev/mmcblk[0-9]+p[0-9]+$`)
+
+// USB_SLOT_V2 (30. 11. 2026, viper4k Amiko HiSilicon: STARTUP_2 „boot usb0.sda1 'root=/dev/sda2 …'“, STARTUP_3 usb0.sda3 /
+// sda4): kernel na samostatném oddílu flashky (zápis dd jako u eMMC), rootfs na dalším oddílu (mkfs.ext4 + rozbalení)
+var reUSB = regexp.MustCompile(`^/dev/sd[a-z][0-9]+$`)
 var reSubdir = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,40}$`)
 
 type oddilySlotu struct{ kdev, rootdev, subdir string }
 
 // SkriptOddilySlotu: z $f (STARTUP_N) vypíše k= kernelový oddíl, r= rootfs, s= podsložku (kernel=… nebo emmcflash0.kernelN)
 const SkriptOddilySlotu = `k=$(grep -o 'kernel=/dev/[^ ]*' $f | head -n 1 | cut -d= -f2)
+[ -z "$k" ] && u=$(grep -o 'usb0\.sd[a-z][0-9][0-9]*' $f | head -n 1 | cut -d. -f2) && [ -n "$u" ] && k=/dev/$u
 [ -z "$k" ] && l=$(grep -o 'kernel[0-9][0-9]*' $f | head -n 1) && [ -n "$l" ] && k=$(readlink -f /dev/block/by-name/$l 2>/dev/null)
 [ -z "$k" ] && [ -n "$l" ] && k=$(blkid 2>/dev/null | grep "PARTLABEL=\"$l\"" | head -n 1 | cut -d: -f1)
 echo "k=$k"; echo "r=$(grep -o 'root=[^ ]*' $f | head -n 1 | cut -d= -f2-)"; echo "s=$(grep -o 'rootsubdir=[^ ]*' $f | head -n 1 | cut -d= -f2-)"
@@ -56,10 +62,46 @@ func slotOddily(n int) (oddilySlotu, error) {
 			x.subdir = strings.Trim(v, `'"`)
 		}
 	}
+	if reUSB.MatchString(x.kdev) && reUSB.MatchString(x.rootdev) && x.subdir == "" {
+		return x, usbKontrola(n, x)
+	}
 	if !reMMC.MatchString(x.kdev) || !reMMC.MatchString(x.rootdev) || (x.subdir != "" && !reSubdir.MatchString(x.subdir)) {
-		return x, fmt.Errorf("oddíly slotu %d nejsou na vnitřní paměti eMMC (%s, %s) – nahrání přímo z počítače tu nejde", n, x.kdev, x.rootdev)
+		return x, fmt.Errorf("oddíly slotu %d nejsou na vnitřní paměti eMMC ani na USB flashce (%s, %s) – nahrání přímo z počítače tu nejde", n, x.kdev, x.rootdev)
 	}
 	return x, nil
+}
+
+// usbKontrola: flashka připojená, oddíly na stejném disku, oddíl kernelu bez souborového systému a malý (do 64 MB),
+// rootfs aspoň 300 MB – jinak by dd/mkfs mohly zničit data na obyčejné flashce
+func usbKontrola(n int, x oddilySlotu) error {
+	o, _ := box.Prikaz(`for d in ` + x.kdev + ` ` + x.rootdev + `; do b=$(basename $d)
+ if [ -b $d ]; then echo "$b|1|$(cat /sys/class/block/$b/size 2>/dev/null)|$(blkid $d 2>/dev/null | grep -o ' TYPE="[^"]*"' | cut -d'"' -f2)"; else echo "$b|0||"; fi; done`)
+	info := map[string][]string{}
+	for _, r := range strings.Split(strings.TrimSpace(o), "\n") {
+		f := strings.Split(strings.TrimSpace(r), "|")
+		if len(f) == 4 {
+			info["/dev/"+f[0]] = f
+		}
+	}
+	k, r := info[x.kdev], info[x.rootdev]
+	if k == nil || r == nil || k[1] != "1" || r[1] != "1" {
+		return fmt.Errorf("slot %d je na USB flashce (%s, %s), ale flashka s těmito oddíly není připojená", n, x.kdev, x.rootdev)
+	}
+	if strings.TrimRight(x.kdev, "0123456789") != strings.TrimRight(x.rootdev, "0123456789") {
+		return fmt.Errorf("oddíly slotu %d nejsou na stejné flashce (%s, %s) – přerušeno", n, x.kdev, x.rootdev)
+	}
+	ks, _ := strconv.ParseInt(k[2], 10, 64)
+	rs, _ := strconv.ParseInt(r[2], 10, 64)
+	if k[3] != "" {
+		return fmt.Errorf("oddíl pro kernel slotu %d (%s) má souborový systém %s – nevypadá jako multiboot flashka, nic se nezapíše (data na ní by se ztratila)", n, x.kdev, k[3])
+	}
+	if ks <= 0 || ks*512 > 64<<20 {
+		return fmt.Errorf("oddíl pro kernel slotu %d (%s, %d MB) je moc velký – nevypadá jako multiboot flashka, nic se nezapíše", n, x.kdev, ks*512>>20)
+	}
+	if rs*512 < 300<<20 {
+		return fmt.Errorf("oddíl pro systém slotu %d (%s, %d MB) je na image moc malý", n, x.rootdev, rs*512>>20)
+	}
+	return nil
 }
 
 // muzePrimo: jde image nahrát do slotu přímo z počítače (multiboot, slot neběží, ZIP v počítači, rootfs.tar.bz2)

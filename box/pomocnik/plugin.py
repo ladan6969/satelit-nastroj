@@ -7,7 +7,7 @@ import os
 from Plugins.Plugin import PluginDescriptor
 from enigma import eTimer
 
-VERZE = "4"
+VERZE = "7"
 CMD = "/tmp/e2studio.cmd"
 OUT = "/tmp/e2studio.out"
 _session = None
@@ -123,7 +123,209 @@ def _standby(zapnout):
 	return "ok"
 
 
+def _ci():
+	# CI_V1 (30. 11. 2026): sloty CI – stav modulu, jméno aplikace, CAID modulu, nastavení slotu; jeden řádek JSON
+	import json
+	from enigma import eDVBCI_UI, eDVBCIInterfaces
+	ci = eDVBCIInterfaces.getInstance()
+	ui = eDVBCI_UI.getInstance()
+	sloty = []
+	for s in range(ci.getNumOfSlots()):
+		d = {"slot": s, "stav": -1, "modul": "", "caid": []}
+		try:
+			d["stav"] = int(ui.getState(s))
+		except Exception:
+			pass
+		try:
+			d["modul"] = ui.getAppName(s) or ""
+		except Exception:
+			pass
+		try:
+			d["caid"] = ["%04X" % c for c in (ci.readCICaIds(s) or [])]
+		except Exception:
+			pass
+		try:
+			from Components.config import config
+			c = config.ci[s]
+			d["vice"] = str(c.canDescrambleMultipleServices.value)
+			if hasattr(c, "use_static_pin") and hasattr(c, "static_pin"):
+				# jen zda je pevný PIN zapnutý A vyplněný (přepínač bývá zapnutý i bez PINu); PIN samotný se neposílá
+				d["pin"] = bool(c.use_static_pin.value) and bool(c.static_pin.value)
+		except Exception:
+			pass
+		sloty.append(d)
+	return "ok " + json.dumps(sloty, separators=(",", ":"))
+
+
+# AUTODISEQC_V1 (30. 11. 2026, uživatel: „automatický detect u diseqc není“): stejná obrazovka jako Tunery → vstup
+# „automaticky“ v přijímači (Screens.AutoDiseqc) – ladí známé transpondéry na každém vstupu, nalezené družice sama uloží.
+_ad = {"stav": "", "slot": -1}
+
+
+def _nim_cfg(slot):
+	from Components.config import config
+	n = config.Nims[slot]
+	return getattr(n, "dvbs", n)
+
+
+def _autodiseqc(arg):
+	try:
+		slot, porty = [int(x) for x in arg.split()]
+	except Exception:
+		return "chyba špatné zadání"
+	if porty not in (1, 2, 4):
+		return "chyba počet vstupů musí být 1, 2 nebo 4"
+	if _ad["stav"] == "bezi":
+		return "chyba zjišťování už běží"
+	try:
+		if _session.nav.RecordTimer.isRecording():
+			return "chyba přijímač nahrává"
+	except Exception:
+		pass
+	from Screens.AutoDiseqc import AutoDiseqc
+	n = _nim_cfg(slot)
+	# jako Satconfig: položky nastavení (ConfigElement), ne hodnoty – AutoDiseqc je přiřazuje zpět do config.Nims
+	tone = n.simpleDiSEqCSetVoltageTone
+	zmena = n.simpleDiSEqCOnlyOnSatChange
+	_ad.update({"stav": "bezi", "slot": slot})
+
+	def hotovo(*a):
+		_ad["stav"] = "hotovo"
+	scr = _session.openWithCallback(hotovo, AutoDiseqc, slot, porty, tone, zmena)
+	_ad["scr"] = scr
+	return "ok"
+
+
+def _autodiseqc_stav():
+	import json
+	if _ad["stav"] != "hotovo":
+		return "ok " + (_ad["stav"] or "nic")
+	n = _nim_cfg(_ad["slot"])
+	v = {"rezim": n.configMode.value, "diseqc": n.diseqcMode.value}
+	for x in "ABCD":
+		try:
+			v[x] = int(getattr(n, "diseqc" + x).orbital_position)
+		except Exception:
+			v[x] = 3601
+	return "ok hotovo " + json.dumps(v, separators=(",", ":"))
+
+
+# HLEDANI_V1 (30. 11. 2026, uživatel: „možnosti proladění tuneru – všech – i dvbs – jako v přijímači“): Automatické hledání
+# z menu přijímače (Screens.ScanSetup.ScanSimple) – stejné tunery/sítě a volby, spuštění runAsync jako průvodce prvním startem.
+_hl = {"stav": "", "nalezeno": 0, "pct": 0, "text": "", "chyba": ""}
+_hl_timer = None
+
+
+def _hl_polozky(scr):
+	r = []
+	for c in getattr(scr, "nim_enable", []):
+		n = getattr(c, "network", "")
+		r.append({"slot": getattr(c, "nim_index", -1), "sit": str(n), "nazev": str(n[1]) if isinstance(n, tuple) and len(n) > 1 else str(n), "typ": str(getattr(c, "nim_type", ""))})
+	return r
+
+
+def _scaninfo():
+	import json
+	from Screens.ScanSetup import ScanSimple
+	scr = _session.instantiateDialog(ScanSimple)
+	try:
+		d = {"polozky": _hl_polozky(scr), "smazat": scr.scan_clearallservices.value, "sitove": bool(scr.scan_networkScan.value)}
+	finally:
+		_session.deleteDialog(scr)
+	return "ok " + json.dumps(d, separators=(",", ":"))
+
+
+def _hl_dialog():
+	for d in [_session.current_dialog] + [x[0] for x in getattr(_session, "dialog_stack", [])]:
+		if d is not None and d.__class__.__name__ == "ServiceScan":
+			return d
+	return None
+
+
+def _hl_hlidej():
+	sc = _hl_dialog()
+	if sc is None:
+		return
+	try:
+		_hl["nalezeno"] = len(sc.foundServices) if hasattr(sc.foundServices, "__len__") else int(sc.foundServices)
+	except Exception:
+		pass
+	try:
+		_hl["pct"] = int(sc.scan.getProgress())
+	except Exception:
+		pass
+	try:
+		_hl["text"] = sc["scan_state"].getText()
+	except Exception:
+		pass
+	stav = getattr(sc, "state", None)
+	if stav in (getattr(sc, "DONE", "x"), getattr(sc, "ERROR", "y")):
+		if stav == getattr(sc, "ERROR", "y"):
+			_hl["chyba"] = _hl["text"] or "chyba hledání"
+		_hl_timer.stop()
+		try:
+			sc.keyCancel()  # jako Exit po dokončení – kanály už jsou uložené
+		except Exception:
+			sc.close()
+
+
+def _scan(arg):
+	import json
+	global _hl_timer
+	if _hl["stav"] == "bezi":
+		return "chyba hledání už běží"
+	try:
+		if _session.nav.RecordTimer.isRecording():
+			return "chyba přijímač nahrává"
+	except Exception:
+		pass
+	q = json.loads(arg)
+	from Screens.ScanSetup import ScanSimple
+	scr = _session.open(ScanSimple)
+	chci = set(tuple(x) for x in q.get("polozky", []))
+	nic = True
+	for c in getattr(scr, "nim_enable", []):
+		c.value = (getattr(c, "nim_index", -1), str(getattr(c, "network", ""))) in chci
+		nic = nic and not c.value
+	if nic:
+		scr.close()
+		return "chyba nic nevybráno"
+	scr.scan_clearallservices.value = q.get("smazat", "no")
+	scr.scan_networkScan.value = bool(q.get("sitove", True))
+	_hl.update({"stav": "bezi", "nalezeno": 0, "pct": 0, "text": "", "chyba": ""})
+
+	def hotovo(*a):
+		_hl["stav"] = "hotovo"
+		try:
+			scr.keyCancel()  # zavře Automatické hledání a vrátí sledovaný kanál
+		except Exception:
+			pass
+	_hl_timer = eTimer()
+	try:
+		_hl_timer.callback.append(_hl_hlidej)
+	except AttributeError:
+		globals()["_hl_conn"] = _hl_timer.timeout.connect(_hl_hlidej)
+	_hl_timer.start(1000, False)
+	scr.runAsync(hotovo)
+	return "ok"
+
+
+def _scanstav():
+	import json
+	return "ok " + json.dumps(_hl, separators=(",", ":"))
+
+
 def _provest(prikaz):
+	if prikaz == "scaninfo":
+		return _scaninfo()
+	if prikaz.startswith("scan "):
+		return _scan(prikaz[5:])
+	if prikaz == "scanstav":
+		return _scanstav()
+	if prikaz.startswith("autodiseqc "):
+		return _autodiseqc(prikaz[11:])
+	if prikaz == "autodiseqcstav":
+		return _autodiseqc_stav()
 	if prikaz == "ping":
 		return "ok " + VERZE
 	if prikaz == "fastscan":
@@ -134,6 +336,8 @@ def _provest(prikaz):
 		return _standby(True)
 	if prikaz == "wakeup":
 		return _standby(False)
+	if prikaz == "ci":
+		return _ci()
 	if prikaz == "nahrava":
 		return "ok %d" % bool(_session.nav.RecordTimer.isRecording())
 	if prikaz == "instandby":

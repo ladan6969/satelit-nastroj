@@ -1,0 +1,6 @@
+{
+"Jako Nastavení → Hledání kanálů → Automatické hledání v přijímači: projde družice, pozemní oblast a kabelového poskytovatele podle nastavení tunerů (Ladění → Tunery a družice). Nové kanály se přidají k naladěným, sledování se na dobu hledání přeruší.": "Ako Nastavenia → Vyhľadávanie kanálov → Automatické vyhľadávanie v prijímači: prejde družice, pozemnú oblasť a káblového poskytovateľa podľa nastavení tunerov (Ladenie → Tunery a družice). Nové kanály sa pridajú k naladeným, sledovanie sa na čas vyhľadávania preruší.",
+"Přijímač nemá tuner s družicí, pro kterou Fast Scan existuje (19,2°E, 23,5°E, 0,8°W). Nastav ji v sekci Ladění → Tunery a družice.": "Prijímač nemá tuner s družicou, pre ktorú Fast Scan existuje (19,2°E, 23,5°E, 0,8°W). Nastav ju v sekcii Ladenie → Tunery a družice.",
+"Fast Scan chybí a přijímač nemá nastavenou družici 23,5°E, kterou potřebuje – nastav ji v sekci Ladění → Tunery a družice.": "Fast Scan chýba a prijímač nemá nastavenú družicu 23,5°E, ktorú potrebuje – nastav ju v sekcii Ladenie → Tunery a družice.",
+"Přijímač nemá žádný tuner nastavený k hledání – nastav ho v Ladění → Tunery a družice.": "Prijímač nemá žiadny tuner nastavený na vyhľadávanie – nastav ho v Ladenie → Tunery a družice."
+}

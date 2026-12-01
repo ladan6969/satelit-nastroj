@@ -52,7 +52,7 @@ func zalohaSlozka() (distro, model string, err error) {
 	ei := enigmaInfo()
 	distro, model = ei["distro"], ei["machinebuild"]
 	if distro == "" || model == "" || !reBezpecne.MatchString(distro) || !reBezpecne.MatchString(model) {
-		return "", "", errors.New("přijímač nemá /usr/lib/enigma.info (starší image) – zálohu nastavení udělej v přijímači v menu Software")
+		return "", "", errors.New("přijímač nemá /usr/lib/enigma.info ani modul boxbranding (hodně starý image) – zálohu nastavení udělej v přijímači v menu Software")
 	}
 	return distro, model, nil
 }

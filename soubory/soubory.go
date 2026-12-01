@@ -270,6 +270,9 @@ type Uloha struct {
 
 var uloha = &Uloha{}
 
+// Bezi: kopírování právě probíhá (ODPOJIT_V1 – před odpojením)
+func Bezi() bool { b, _ := uloha.Stav()["bezi"].(bool); return b }
+
 func (u *Uloha) Stav() map[string]any {
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -789,4 +792,50 @@ func UlozText(s, p, obsah string) error {
 		return fmt.Errorf("%s nejde uložit: %s", p, chybaCesty(err))
 	}
 	return nil
+}
+
+// ── náhled obrázku (NAHLED_OBR_V1, 30. 11. 2026) ─────────────────────────
+// SVG záměrně ne (může obsahovat skript); obrázek jde do okna jen jako <img> se správným typem a nosniff.
+
+const maxObrazek = 15 << 20
+
+var typyObrazku = map[string]string{".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
+	".bmp": "image/bmp", ".webp": "image/webp", ".ico": "image/x-icon"}
+
+// TypObrazku: MIME typ podle přípony, "" když to obrázek pro náhled není
+func TypObrazku(p string) string {
+	i := strings.LastIndexByte(p, '.')
+	if i < 0 {
+		return ""
+	}
+	return typyObrazku[strings.ToLower(p[i:])]
+}
+
+// CtiObrazek: obsah obrázku do 15 MB a jeho MIME typ
+func CtiObrazek(s, p string) ([]byte, string, error) {
+	typ := TypObrazku(p)
+	if typ == "" {
+		return nil, "", errors.New("náhled jde jen u obrázků PNG, JPG, GIF, BMP, WebP a ICO")
+	}
+	st, err := vyber(s)
+	if err != nil {
+		return nil, "", err
+	}
+	i, err := st.Stat(p)
+	if err != nil {
+		return nil, "", fmt.Errorf("%s: %s", p, chybaCesty(err))
+	}
+	if i.IsDir() || i.Size() > maxObrazek {
+		return nil, "", errors.New("náhled jde jen u obrázku do 15 MB")
+	}
+	r, err := st.Open(p)
+	if err != nil {
+		return nil, "", fmt.Errorf("%s: %s", p, chybaCesty(err))
+	}
+	defer r.Close()
+	b, err := io.ReadAll(io.LimitReader(r, maxObrazek+1))
+	if err != nil {
+		return nil, "", err
+	}
+	return b, typ, nil
 }

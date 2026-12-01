@@ -101,6 +101,25 @@ func main() {
 			jsn(w, box.Najdi())
 		}
 	})
+	m.HandleFunc("/odpojit", func(w http.ResponseWriter, r *http.Request) { // ODPOJIT_V1
+		if !smi(w, r) || r.Method != "POST" {
+			return
+		}
+		ulohy := map[string]*prubeh.Prubeh{"úpravy (Fast Scan, picony, jména kanálů)": p, "nahrávání image": image.Uloha, "akce s pluginy": balicky.Uloha, "akce s disky": disky.Uloha, "přesun do vnitřní paměti": presun.Uloha}
+		for co, u := range ulohy {
+			if b, _ := u.Stav()["bezi"].(bool); b {
+				jsn(w, map[string]any{"chyba": "Právě běží " + co + " – odpoj se, až doběhne."})
+				return
+			}
+		}
+		if soubory.Bezi() {
+			jsn(w, map[string]any{"chyba": "Právě se kopírují soubory – odpoj se, až kopírování doběhne, nebo ho zruš."})
+			return
+		}
+		terminal.Zavri()
+		box.Odpoj()
+		jsn(w, map[string]any{"ok": true})
+	})
 	m.HandleFunc("/pripojit", func(w http.ResponseWriter, r *http.Request) {
 		if !smi(w, r) || r.Method != "POST" {
 			return
@@ -130,6 +149,7 @@ func main() {
 			h.Chyba(w, err)
 			return
 		}
+		go box.ZapamatujNazev(ip.String()) // NAJDI_NAZEV_V1: název modelu pro příští hledání
 		pripojeno(w, h)
 	})
 	m.HandleFunc("/pomocnik", func(w http.ResponseWriter, r *http.Request) {

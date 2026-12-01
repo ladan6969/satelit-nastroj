@@ -171,6 +171,29 @@ func Pripoj(adresa, h string) error {
 	return nil
 }
 
+// Odpoj zavře hlavní spojení i SFTP (ODPOJIT_V1, 30. 11. 2026, uživatel: „chybí mi tu tlačítko odpojit“).
+func Odpoj() {
+	mu.Lock()
+	if ftp != nil {
+		ftp.Close()
+		ftp = nil
+	}
+	if ftpKlient != nil {
+		ftpKlient.Close()
+		ftpKlient = nil
+	}
+	if sat != nil {
+		sat.Close()
+		sat = nil
+	}
+	ip, heslo = "", ""
+	mu.Unlock()
+	webifMu.Lock()
+	webifAdr = ""
+	webifMu.Unlock()
+	pomReset()
+}
+
 // Udaje pro samostatné spojení (terminál má vlastní – dropbear zavírá kanály při souběhu).
 func Udaje() (string, string, bool) {
 	mu.Lock()
@@ -396,14 +419,23 @@ func mojeIP() string {
 }
 
 // Najdi: přijímače v místní síti /24 (otevřený port 22 a webové rozhraní OpenWebif/Enigma).
-func Najdi() []string {
+// Nalez: přijímač nalezený v síti; Nazev = model z titulku OpenWebif („AMIKO VIPER4K51“), jinak jméno v síti z mDNS
+// („viper4k51“) – NAJDI_NAZEV_V1 (30. 11. 2026, uživatel: „přijímač před načtením neposílá typ, že by se zobrazil vedle IP?“)
+type Nalez struct {
+	IP    string `json:"ip"`
+	Nazev string `json:"nazev,omitempty"`
+}
+
+var reTitulek = regexp.MustCompile(`(?is)<title>\s*([^<]*?)\s*(?:-\s*OpenWebif)?\s*</title>`)
+
+func Najdi() []Nalez {
 	ip := net.ParseIP(mojeIP()).To4()
 	if ip == nil {
-		return []string{}
+		return []Nalez{}
 	}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	nalez := []string{}
+	nalez := []Nalez{}
 	lim := make(chan struct{}, 64)
 	h := &http.Client{Timeout: 1500 * time.Millisecond, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	for i := 1; i < 255; i++ {
@@ -425,15 +457,104 @@ func Najdi() []string {
 			defer r.Body.Close()
 			b, _ := io.ReadAll(io.LimitReader(r.Body, 20000))
 			if strings.Contains(r.Header.Get("WWW-Authenticate"), "OpenWebif") || bytes.Contains(b, []byte("OpenWebif")) || bytes.Contains(b, []byte("Enigma")) {
+				n := Nalez{IP: a}
+				if m := reTitulek.FindSubmatch(b); m != nil && r.StatusCode == 200 && !bytes.EqualFold(bytes.TrimSpace(m[1]), []byte("OpenWebif")) {
+					n.Nazev = string(m[1])
+				}
+				if n.Nazev == "" {
+					sit := mdnsJmeno(a)
+					if n.Nazev = znamyNazev(a, sit); n.Nazev == "" {
+						n.Nazev = sit
+					}
+				}
 				mu.Lock()
-				nalez = append(nalez, a)
+				nalez = append(nalez, n)
 				mu.Unlock()
 			}
 		}()
 	}
 	wg.Wait()
-	sort.Strings(nalez)
+	sort.Slice(nalez, func(i, j int) bool {
+		x, y := net.ParseIP(nalez[i].IP).To4(), net.ParseIP(nalez[j].IP).To4()
+		return x[3] < y[3]
+	})
 	return nalez
+}
+
+// mdnsJmeno: jméno přijímače v síti přes avahi (dotaz PTR na <ip>:5353 – „legacy unicast“, avahi odpoví jen v místní síti)
+func mdnsJmeno(a string) string {
+	p := strings.Split(a, ".")
+	if len(p) != 4 {
+		return ""
+	}
+	q := []byte{0x45, 0x32, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0}
+	for _, l := range []string{p[3], p[2], p[1], p[0], "in-addr", "arpa"} {
+		q = append(append(q, byte(len(l))), l...)
+	}
+	q = append(q, 0, 0, 12, 0, 1)
+	c, err := net.Dial("udp", a+":5353")
+	if err != nil {
+		return ""
+	}
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(800 * time.Millisecond))
+	if _, err := c.Write(q); err != nil {
+		return ""
+	}
+	b := make([]byte, 1500)
+	n, err := c.Read(b)
+	if err != nil || n < 12 || b[0] != 0x45 || b[1] != 0x32 {
+		return ""
+	}
+	b = b[:n]
+	if int(b[6])<<8|int(b[7]) == 0 { // žádná odpověď
+		return ""
+	}
+	// přeskočit otázky
+	o := 12
+	for qd := int(b[4])<<8 | int(b[5]); qd > 0; qd-- {
+		_, o = dnsJmeno(b, o)
+		o += 4
+	}
+	// první odpověď: jméno, typ, třída, TTL, délka, data (PTR = jméno)
+	_, o = dnsJmeno(b, o)
+	if o+10 > len(b) || b[o] != 0 || b[o+1] != 12 {
+		return ""
+	}
+	jm, _ := dnsJmeno(b, o+10)
+	return strings.TrimSuffix(strings.TrimSuffix(jm, "."), ".local")
+}
+
+// dnsJmeno přečte jméno z DNS zprávy (i se zkratkami 0xC0) a vrátí pozici za ním
+func dnsJmeno(b []byte, o int) (string, int) {
+	var c []string
+	konec, skoku := -1, 0
+	for o < len(b) && skoku < 20 {
+		l := int(b[o])
+		if l == 0 {
+			o++
+			break
+		}
+		if l&0xC0 == 0xC0 {
+			if o+1 >= len(b) {
+				break
+			}
+			if konec < 0 {
+				konec = o + 2
+			}
+			o, skoku = (l&0x3F)<<8|int(b[o+1]), skoku+1
+			continue
+		}
+		if o+1+l > len(b) {
+			break
+		}
+		c = append(c, string(b[o+1:o+1+l]))
+		o += 1 + l
+	}
+	if konec < 0 {
+		konec = o
+	}
+	return strings.Join(c, "."), konec
 }
 
 // Ladeni: ladicí výpis do konzole programu (jen když je nastavené SAT_LADENI)

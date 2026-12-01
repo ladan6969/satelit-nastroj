@@ -22,5 +22,7 @@ func TestZivyStavSoftcamu(t *testing.T) {
 	for _, c := range s.Ctecky {
 		t.Logf("čtečka %+v", c)
 	}
-	t.Logf("klientů %d", len(s.Klienti))
+	t.Logf("klientů %d, zdroj %q, sdílení %d %+v", len(s.Klienti), s.Zdroj, s.PocetSd, s.Sdileni)
+	t.Logf("ECM %+v", s.ECMInfo)
+	t.Logf("CI %+v pomocník: %q", s.CI, s.CIPom)
 }

@@ -120,3 +120,24 @@ func TestChybaNezastaviKopirovani(t *testing.T) {
 		t.Fatal("po chybě se nepokračovalo")
 	}
 }
+
+func TestNahledObrazku(t *testing.T) { // NAHLED_OBR_V1
+	for p, cek := range map[string]string{"a.PNG": "image/png", "/x/y.jpeg": "image/jpeg", "b.webp": "image/webp", "c.svg": "", "d.txt": "", "bez": ""} {
+		if g := TypObrazku(p); g != cek {
+			t.Errorf("%s: %q", p, g)
+		}
+	}
+	d := t.TempDir()
+	png := filepath.Join(d, "p.png")
+	os.WriteFile(png, []byte("\x89PNG\r\n\x1a\nxx"), 0o644)
+	b, typ, err := CtiObrazek("pc", png)
+	if err != nil || typ != "image/png" || len(b) != 10 {
+		t.Fatal(len(b), typ, err)
+	}
+	if _, _, err := CtiObrazek("pc", filepath.Join(d, "a.svg")); err == nil {
+		t.Error("svg nesmí")
+	}
+	if _, _, err := CtiObrazek("pc", d+string(os.PathSeparator)+"neni.png"); err == nil {
+		t.Error("neexistující")
+	}
+}

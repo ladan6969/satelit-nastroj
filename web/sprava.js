@@ -24,6 +24,36 @@
     post('/fs/ulozit', { Strana: TX.strana, Cesta: TX.cesta, Obsah: $('txt').value }, function (d) { hlaska(s, d, 'Uloženo.'); if (d && !d.chyba) FS[TX.strana === 'box' ? 'R' : 'L'].nacti() })
   };
 
+  // ── náhled obrázku (NAHLED_OBR_V1) ───────────────────────────────────
+  function jeObr(c) { return /\.(png|jpe?g|gif|bmp|webp|ico)$/i.test(c) }
+  var OB = null;
+  function nahled(strana, cesty, i) { OB = { strana: strana, cesty: cesty, i: Math.max(0, i) }; ukazOb() }
+  function ukazOb() {
+    var c = OB.cesty[OB.i], s = $('obs'), im = $('obi');
+    $('obn').textContent = (OB.strana === 'box' ? 'Přijímač: ' : 'Počítač: ') + c;
+    s.className = 's'; s.textContent = 'Načítám…';
+    im.onload = function () { s.className = 's'; s.textContent = im.naturalWidth + ' × ' + im.naturalHeight + ' px' + (OB.cesty.length > 1 ? ' · ' + (OB.i + 1) + ' z ' + OB.cesty.length : '') };
+    im.onerror = function () {
+      get('/fs/obrazek', { strana: OB.strana, cesta: c }, function (d) { s.className = 'err'; s.textContent = (d && d.chyba) || 'Obrázek nejde zobrazit (poškozený nebo nepodporovaný formát).' })
+    };
+    im.src = '/fs/obrazek?t=' + T + '&strana=' + encodeURIComponent(OB.strana) + '&cesta=' + encodeURIComponent(c);
+    $('obp').disabled = $('obd').disabled = OB.cesty.length < 2; $('ob').hidden = false
+  }
+  function obPosun(k) { if (!OB || OB.cesty.length < 2) return; OB.i = (OB.i + k + OB.cesty.length) % OB.cesty.length; ukazOb() }
+  $('obp').onclick = function () { obPosun(-1) }; $('obd').onclick = function () { obPosun(1) };
+  $('obz').onclick = function () { $('ob').hidden = true; $('obi').removeAttribute('src') };
+  $('obt').onclick = function () { var t = $('obr').classList.toggle('tm'); $('obt').textContent = t ? 'Světlé pozadí' : 'Tmavé pozadí' };
+  document.addEventListener('keydown', function (e) {
+    if ($('ob').hidden) return;
+    if (e.key === 'ArrowLeft') { obPosun(-1); e.preventDefault() } else if (e.key === 'ArrowRight') { obPosun(1); e.preventDefault() } else if (e.key === 'Escape') $('obz').onclick()
+  });
+  function otevriSoubor(P, strana, cesta) {
+    if (!jeObr(cesta)) return upravText(strana, cesta);
+    var obr = P.data ? P.data.polozky.filter(function (x) { return !x.dir && jeObr(x.jm) }).map(function (x) { return P.cela(x.jm) }) : [];
+    if (obr.indexOf(cesta) < 0) obr = [cesta];
+    nahled(strana, obr, obr.indexOf(cesta))
+  }
+
   // ── správce souborů ──────────────────────────────────────────────────
   var FS = {};
   function panel(id, strana, druhy) {
@@ -39,24 +69,50 @@
         if (!d || d.chyba) { seznam.appendChild(el('li', 'x', (d && d.chyba) || 'Program neodpovídá.')); return }
         P.data = d; P.cesta = d.cesta; vstup.value = d.cesta || '(disky)';
         var ns = d.polozky.filter(function (x) { return x.dir }).length; root.querySelector('.fsn').textContent = ns + ' složek, ' + (d.polozky.length - ns) + ' souborů';
-        if (!d.polozky.length) seznam.appendChild(el('li', 's', 'Složka je prázdná.'));
+        P.kresli()
+      })
+    };
+    // RAZENI_V1 (30. 11. 2026, uživatel: „soubory – není možno řadit podle sloupců“): klik na Název / Velikost / Změněno,
+    // druhý klik obrátí pořadí; složky vždy nahoře (jako Total Commander); volba se pamatuje pro každý panel zvlášť
+    var hl = root.querySelectorAll('.fshl span'), SL = { 1: 'jm', 2: 'vel', 3: 'cas' };
+    try { P.raz = JSON.parse(localStorage.getItem('fsRaz-' + strana)) } catch (e) { }
+    if (!P.raz || !P.raz.k) P.raz = { k: 'jm', s: 1 };
+    var porJm = new Intl.Collator('cs', { numeric: true, sensitivity: 'base' });
+    function znacky() { [].forEach.call(hl, function (h, i) { if (!SL[i]) return; h.dataset.t = h.dataset.t || h.textContent; h.textContent = h.dataset.t + (P.raz.k === SL[i] ? (P.raz.s > 0 ? ' ▲' : ' ▼') : '') }) }
+    [].forEach.call(hl, function (h, i) {
+      if (!SL[i]) return; h.style.cursor = 'pointer'; h.title = 'Seřadit (znovu klikni = obráceně)';
+      h.onclick = function () {
+        P.raz = P.raz.k === SL[i] ? { k: SL[i], s: -P.raz.s } : { k: SL[i], s: SL[i] === 'jm' ? 1 : -1 };   // velikost a datum nejdřív největší / nejnovější
+        try { localStorage.setItem('fsRaz-' + strana, JSON.stringify(P.raz)) } catch (e) { }
+        if (P.data) P.kresli(); else znacky()
+      }
+    });
+    znacky();
+    P.kresli = function () {
+      var d = P.data, k = P.raz.k, sm = P.raz.s;
+      znacky(); seznam.innerHTML = '';
+      if (!d.polozky.length) seznam.appendChild(el('li', 's', 'Složka je prázdná.'));
+      var pol = d.polozky.slice().sort(function (a, b) {
+        if (!!a.dir !== !!b.dir) return a.dir ? -1 : 1;
+        var r = k === 'jm' || (k === 'vel' && a.dir) ? 0 : (a[k] || 0) - (b[k] || 0);
+        return (r || porJm.compare(a.jm, b.jm)) * (r || k === 'jm' ? sm : 1)
+      });
         var max = 3000;
-        d.polozky.slice(0, max).forEach(function (x) {
+        pol.slice(0, max).forEach(function (x) {
           var li = el('li'), ch = el('input'); ch.type = 'checkbox'; ch.value = P.cela(x.jm); ch.onclick = function (e) { e.stopPropagation() };
           li.appendChild(ch); li.appendChild(el('span', '', x.dir ? '📁' : '📄'));
           var n = el('span', 'n', x.jm + (x.odkaz ? ' →' : '')); li.appendChild(n);
           li.appendChild(el('span', 'v2', x.dir ? '' : vel(x.vel))); li.appendChild(el('span', 'v2', datum(x.cas)));
           li.onclick = function () { ch.checked = !ch.checked };
-          li.ondblclick = function () { if (x.dir) P.nacti(P.cela(x.jm)); else upravText(strana, P.cela(x.jm)) };
+          li.ondblclick = function () { if (x.dir) P.nacti(P.cela(x.jm)); else otevriSoubor(P, strana, P.cela(x.jm)) };
           seznam.appendChild(li)
         });
         if (d.polozky.length > max) seznam.appendChild(el('li', 's', 'Zobrazeno prvních ' + max + ' z ' + d.polozky.length + ' položek.'))
-      })
     };
     vstup.onkeydown = function (e) { if (e.key === 'Enter') P.nacti(vstup.value.trim()) };
     root.querySelector('[data-a=nahoru]').onclick = function () { if (P.data && P.data.nadrazena !== '') P.nacti(P.data.nadrazena) };
     root.querySelector('[data-a=obnov]').onclick = function () { P.nacti() };
-    root.querySelector('[data-a=upravit]').onclick = function () { var v = P.vybrane(); if (v.length !== 1) return hlaska($('fsz'), { chyba: 'Vyber jeden textový soubor.' }); upravText(strana, v[0]) };
+    root.querySelector('[data-a=upravit]').onclick = function () { var v = P.vybrane(); if (v.length !== 1) return hlaska($('fsz'), { chyba: 'Vyber jeden soubor (text nebo obrázek).' }); otevriSoubor(P, strana, v[0]) };
     root.querySelector('[data-a=prejm]').onclick = function () {
       var v = P.vybrane(); if (v.length !== 1) return hlaska($('fsz'), { chyba: 'Vyber jednu položku.' });
       var stare = v[0].split(/[\\/]/).pop(), j = prompt('Nové jméno pro ' + stare, stare); if (!j || j === stare) return;
@@ -349,6 +405,7 @@
         var h = el('b', '', 'Tuner ' + pismeno(t.cislo)); box.appendChild(h); box.appendChild(el('span', 's', '  ' + t.nazev));
         if (!t.upravit) { box.appendChild(el('div', 's', t.proc)); box.style.opacity = '.7'; u.appendChild(box); return }
         nic = false;
+        if (t.ct) { tunCT(box, t, d); box.dataset.cislo = t.cislo; box.className = 'tunu'; u.appendChild(box); return }
         var rez = t.rezim === 'nothing' || t.rezim === 'equal' || t.rezim === 'loopthrough' ? t.rezim : t.diseqc, sel = el('select', 's2'); sel.style.cssText = 'margin:6px 0;width:auto;min-width:200px';
         REZ.forEach(function (r) { var o = el('option', '', r[1]); o.value = r[0]; sel.appendChild(o) }); sel.value = rez;
         var vst = el('div'); box.appendChild(sel); box.appendChild(vst);
@@ -365,20 +422,104 @@
             r.appendChild(el('span', '', n === 1 ? 'Družice' : 'Vstup ' + pismeno(i)));
             var s2 = el('select', 's2'); s2.style.cssText = 'flex:1;width:auto'; s2.dataset.vstup = i;
             var o0 = el('option', '', i === 0 ? '– vyber družici –' : '– žádná –'); o0.value = i === 0 ? 0 : 3601; s2.appendChild(o0);
+            // AUTODISEQC_V1: jako v přijímači – „automaticky“ (3600) = přijímač sám zjistí družice na všech vstupech
+            if (sel.value !== 'toneburst_a_b') { var oa = el('option', '', 'Automaticky – přijímač zjistí sám'); oa.value = 3600; s2.appendChild(oa) }
             d.druzice.forEach(function (x) { var o = el('option', '', x.nazev); o.value = x.poz; s2.appendChild(o) });
             var v = t.vstupy[i]; s2.value = v && v !== 3601 ? v : (i === 0 ? 0 : 3601); if (!s2.value) s2.value = i === 0 ? 0 : 3601;
+            s2.onchange = function () { var a = this.value === '3600', vse = vst.querySelectorAll('select[data-vstup]'); if (a || [].some.call(vse, function (x) { return x.value === '3600' })) [].forEach.call(vse, function (x) { if (a) x.value = 3600; else if (x !== this && x.value === '3600') x.value = +x.dataset.vstup ? 3601 : 0 }, this); pozn.hidden = !a; if (a) pomVyzva(pozn.pv, 6, 'Automatické zjištění družic spouští v přijímači pomocník E2 Studia.') };
             r.appendChild(s2); vst.appendChild(r)
           }
+          var pozn = el('div', 's', 'Přijímač po uložení na každém vstupu vyzkouší známé družice (Astra 19,2°E, 23,5°E, 28,2°E, Hotbird 13°E…) a nalezené sám nastaví – asi půl minuty na vstup, sledování se na tu dobu přeruší. Potřebuje Pomocníka E2 Studia.');
+          pozn.style.cssText = 'font-size:.85rem;margin:4px 0'; pozn.hidden = !n || (t.vstupy[0] !== 3600); vst.appendChild(pozn);
+          var pv = el('div'); pv.hidden = true; pozn.appendChild(pv); pozn.pv = pv;
         };
         sel.onchange = kresli; kresli(); box.dataset.cislo = t.cislo; box.className = 'tunu'; u.appendChild(box)
       });
       $('tunb').hidden = nic
     })
   };
+  // HLEDANI_V1: Automatické hledání kanálů jako v přijímači (přes pomocníka)
+  var HL = null, hlTm = null;
+  window.hlNacti = function () {
+    if (hlTm) return;   // hledání běží – nepřekreslovat
+    var p = $('hlp'); p.className = 's'; p.textContent = 'Načítám, co přijímač nabízí…'; $('hlv').hidden = true;
+    pomVyzva($('hlpv'), 7, 'Hledání kanálů spouští v přijímači pomocník E2 Studia.', hlNacti, nactiNabidku);
+    setTimeout(function () { if (!$('hlpv').hidden) p.textContent = '' }, 1500);
+  };
+  function nactiNabidku() {
+    var p = $('hlp');
+    get('/hl/info', {}, function (d) {
+      if (!d || d.chyba) { p.className = 'err'; p.textContent = (d && d.chyba) || 'Program neodpovídá.'; return }
+      HL = d; p.innerHTML = '';
+      if (!d.polozky.length) { p.textContent = 'Přijímač nemá žádný tuner nastavený k hledání – nastav ho v Ladění → Tunery a družice.'; return }
+      p.className = '';
+      d.polozky.forEach(function (x, i) {
+        var l = el('label', 'v'), c = el('input'); c.type = 'checkbox'; c.checked = true; c.dataset.i = i; l.appendChild(c);
+        l.appendChild(el('span', '', 'Tuner ' + pismeno(x.slot) + ' · ' + ({ 'DVB-S': 'družice', 'DVB-S2': 'družice', 'DVB-T': 'pozemní', 'DVB-T2': 'pozemní', 'DVB-C': 'kabel' }[x.typ] || x.typ) + ': ' + x.nazev)); p.appendChild(l)
+      });
+      $('hlsi').checked = d.sitove; $('hlv').hidden = false
+    })
+  }
+  function hlStav() {
+    get('/hl/stav', {}, function (d) {
+      var z = $('hlz');
+      if (!d || d.chyba) { hlTm = setTimeout(hlStav, 3000); return }   // GUI může chvíli neodpovídat
+      $('hlpc').style.width = (d.pct || 0) + '%'; $('hlt').textContent = d.text || ('Nalezeno ' + d.nalezeno + ' kanálů');
+      if (d.stav === 'bezi') { hlTm = setTimeout(hlStav, 1500); return }
+      hlTm = null; $('hlb').disabled = false; window.infoStare = true;
+      if (d.chyba) { z.className = 'err'; z.textContent = 'Hledání skončilo chybou: ' + d.chyba }
+      else { z.className = 'ok'; z.textContent = 'Hotovo – nalezeno ' + d.nalezeno + ' kanálů. Nové kanály najdeš v Editoru kanálů (Přidat kanál) a v přijímači.' }
+    })
+  }
+  $('hlb').onclick = function () {
+    var z = $('hlz'), vyb = [].filter.call(document.querySelectorAll('#hlp input:checked'), function () { return true }).map(function (c) { var x = HL.polozky[+c.dataset.i]; return { slot: x.slot, sit: x.sit } });
+    if (!vyb.length) { z.className = 'err'; z.textContent = 'Zaškrtni, co hledat.'; return }
+    var sm = $('hlsm').value;
+    if (!confirm('Spustit hledání kanálů?' + (sm !== 'no' ? ' POZOR: předtím se smažou naladěné kanály' + (sm === 'yes' ? ' (všechny)' : '') + ' – přehledy pak budou prázdné, dokud je hledání nebo Fast Scan znovu nenaplní.' : '') + ' Sledování se přeruší, hledání trvá podle počtu družic několik minut.')) return;
+    $('hlb').disabled = true; z.className = 's'; z.textContent = 'Spouštím…'; $('hlpr').hidden = false; $('hlpc').style.width = '0%'; $('hlt').textContent = '';
+    post('/hl/spust', { Polozky: vyb, Smazat: sm, Sitove: $('hlsi').checked }, function (d) {
+      if (!d || d.chyba) { $('hlb').disabled = false; z.className = 'err'; z.textContent = (d && d.chyba) || 'Program neodpovídá.'; return }
+      z.className = 's'; z.textContent = 'Hledám…'; hlTm = setTimeout(hlStav, 1500)
+    })
+  };
+  // DVBCT_V1: kabelový / pozemní tuner – jako Nastavení → Tunery v přijímači
+  var HLED = [['provider', 'Podle poskytovatele'], ['bands', 'Frekvenční pásma (prohledá vše)'], ['steps', 'Frekvenční kroky']];
+  function radek(popis, prvek) { var r = el('div', ''); r.style.cssText = 'display:flex;gap:8px;align-items:center;margin:3px 0'; var l = el('span', '', popis); l.style.minWidth = '170px'; r.appendChild(l); prvek.style.cssText = 'flex:1;width:auto'; r.appendChild(prvek); return r }
+  function volby(sel, seznam, hodnota) { sel.innerHTML = ''; seznam.forEach(function (x) { var o = el('option', '', x[1]); o.value = x[0]; sel.appendChild(o) }); if (hodnota != null) sel.value = hodnota }
+  function tunCT(box, t, d) {
+    var c = t.ct, w = el('div'); w.style.margin = '6px 0'; box.appendChild(w);
+    var mod = el('select', 's2'); mod.dataset.ct = 'mod'; volby(mod, c.mody.map(function (m) { return [m.cislo, m.typ] }), c.mod);
+    if (c.mody.length > 1) w.appendChild(radek('Režim tuneru', mod));
+    var zap = el('select', 's2'); zap.dataset.ct = 'zap'; volby(zap, [['1', 'Používat'], ['0', 'Nepoužito']], c.zap ? '1' : '0'); w.appendChild(radek('Tuner', zap));
+    var det = el('div'); w.appendChild(det);
+    var druh = function () { if (c.mody.length < 2) return c.druh; var m = c.mody.filter(function (x) { return x.cislo === +mod.value })[0]; return /^DVB-C/.test(m.typ) ? 'dvbc' : 'dvbt' };
+    var kresli = function () {
+      det.innerHTML = ''; if (zap.value !== '1') return;
+      if (druh() === 'dvbt') {
+        var nap = el('select', 's2'); nap.dataset.ct = 'napajeni'; volby(nap, [['0', 'Vypnuto'], ['1', 'Zapnuto (aktivní anténa)']], c.napajeni ? '1' : '0'); det.appendChild(radek('Napájení antény 5 V', nap));
+        if (d.oblasti.length) { var ob = el('select', 's2'); ob.dataset.ct = 'oblast'; volby(ob, [['', '– výchozí –']].concat(d.oblasti.map(function (x) { return [x.nazev, x.nazev] })), c.oblast); det.appendChild(radek('Oblast (vysílače)', ob)) }
+        else det.appendChild(el('div', 's', 'Seznam oblastí (terrestrial.xml) v přijímači není – kanály najde automatické hledání v přijímači.'));
+        return
+      }
+      var hl = el('select', 's2'); hl.dataset.ct = 'hledani'; volby(hl, HLED, c.hledani); det.appendChild(radek('Hledání kanálů', hl));
+      var po = el('select', 's2'); po.dataset.ct = 'posk';
+      volby(po, [['', '– vyber –']].concat(d.kabely.map(function (x) { return [x.nazev, x.nazev + (x.zeme ? ' (' + x.zeme + ')' : '')] })), c.posk);
+      var rp = radek('Poskytovatel', po); det.appendChild(rp);
+      hl.onchange = function () { rp.hidden = hl.value !== 'provider' }; hl.onchange()
+    };
+    mod.onchange = zap.onchange = kresli; kresli()
+  }
+  function ctHodnoty(b, t) {
+    var g = function (k) { var x = b.querySelector('[data-ct=' + k + ']'); return x ? x.value : null }, c = t.ct;
+    var z = { Mod: g('mod') != null ? +g('mod') : c.mod, Zap: g('zap') === '1', Napajeni: g('napajeni') != null ? g('napajeni') === '1' : c.napajeni, Oblast: g('oblast') != null ? g('oblast') : c.oblast, Hledani: g('hledani') || c.hledani, Posk: g('posk') != null ? g('posk') : c.posk };
+    var zm = z.Mod !== c.mod || z.Zap !== c.zap || (z.Zap && (z.Napajeni !== c.napajeni || z.Oblast !== c.oblast || z.Hledani !== c.hledani || z.Posk !== c.posk));
+    return zm ? z : null
+  }
   $('tunb').onclick = function () {
     var z = $('tunz'), zm = [], chyba = '';
     [].forEach.call(document.querySelectorAll('#tunl .tunu'), function (b) {
       var c = +b.dataset.cislo, t = TUN.tunery.filter(function (x) { return x.cislo === c })[0], rez = b.querySelector('select').value;
+      if (t.ct) { var hz = ctHodnoty(b, t); if (hz) zm.push({ Cislo: c, CT: hz }); return }
       var v = [3601, 3601, 3601, 3601]; [].forEach.call(b.querySelectorAll('select[data-vstup]'), function (s) { v[+s.dataset.vstup] = +s.value });
       var sp = b.querySelector('select[data-spojeno]'), spoj = sp ? +sp.value : 0, propoj = rez === 'equal' || rez === 'loopthrough';
       if (rez !== 'nothing' && !propoj && !v[0]) chyba = 'Tuner ' + pismeno(c) + ': vyber družici.';
@@ -388,34 +529,86 @@
       if (zmena) zm.push({ Cislo: c, Rezim: rez === 'nothing' || propoj ? rez : 'simple', Diseqc: rez === 'nothing' || propoj ? '' : rez, Vstupy: v, Spojeno: spoj })
     });
     if (chyba) return hlaska(z, { chyba: chyba });
-    if (!zm.length) return hlaska(z, { zprava: 'Nic se nezměnilo.' });
-    if (!confirm('Uložit nastavení tunerů (' + zm.map(function (x) { return pismeno(x.Cislo) }).join(', ') + ')? GUI se na chvíli restartuje a sledování se přeruší.')) return;
-    z.className = 's'; z.textContent = 'Ukládám, GUI se restartuje (do 2 minut)…'; var b = this; b.disabled = true;
-    post('/tun/ulozit', { Zmeny: zm }, function (d) { b.disabled = false; hlaska(z, d); window.infoStare = true; if (d && !d.chyba) tunNacti() })
+    // AUTODISEQC_V1: tunery s „automaticky“ zvlášť – nejdřív běžné uložení (restart GUI), pak zjištění v přijímači po jednom
+    var auto = zm.filter(function (x) { return x.Vstupy && x.Vstupy[0] === 3600 }); zm = zm.filter(function (x) { return !x.Vstupy || x.Vstupy[0] !== 3600 });
+    if (!zm.length && !auto.length) return hlaska(z, { zprava: 'Nic se nezměnilo.' });
+    var otazka = (zm.length ? 'Uložit nastavení tunerů (' + zm.map(function (x) { return pismeno(x.Cislo) }).join(', ') + ')? GUI se na chvíli restartuje a sledování se přeruší.' : '') +
+      (auto.length ? (zm.length ? '\n\n' : '') + 'Automaticky zjistit družice na tuneru ' + auto.map(function (x) { return pismeno(x.Cislo) }).join(', ') + '? Přijímač bude asi půl minuty na každý vstup ladit, sledování se přeruší.' : '');
+    if (!confirm(otazka)) return;
+    var b = this, zpravy = []; b.disabled = true;
+    function konec(d) { b.disabled = false; window.infoStare = true; if (window.hlNacti) setTimeout(hlNacti, 500); if (d && d.chyba) { if (zpravy.length) d.chyba = zpravy.join(' ') + ' ' + d.chyba; hlaska(z, d) } else hlaska(z, { zprava: zpravy.join(' ') }); tunNacti() }
+    function dalsiAuto(i) {
+      if (i >= auto.length) return konec(null);
+      z.className = 's'; z.textContent = 'Tuner ' + pismeno(auto[i].Cislo) + ': přijímač zjišťuje družice (asi půl minuty na vstup)…';
+      post('/tun/auto', { Cislo: auto[i].Cislo, Diseqc: auto[i].Diseqc }, function (d) { if (!d || d.chyba) return konec(d || { chyba: 'Program neodpovídá.' }); zpravy.push(d.zprava); dalsiAuto(i + 1) })
+    }
+    if (!zm.length) return dalsiAuto(0);
+    z.className = 's'; z.textContent = 'Ukládám, GUI se restartuje (do 2 minut)…';
+    post('/tun/ulozit', { Zmeny: zm }, function (d) { if (!d || d.chyba) return konec(d); zpravy.push(d.zprava); dalsiAuto(0) })
   };
-  // ── stav softcamu (běží? čtečky z webif OSCamu) ──
+  // ── stav softcamu (běží? čtečky z webif OSCamu, CCcam webinfo, mgcamd mgstat/mgshare – EMU_DALSI_V1) ──
   function doba(s) { s = Math.max(0, s || 0); var d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return d ? d + ' d ' + h + ' h' : h ? h + ' h ' + m + ' min' : m + ' min' }
+  // CI_V1: sloty CI – modul, stav, CAID, tuner; ukáže se vždy (CI modul dekóduje i bez softcamu)
+  function ciUkaz(d, c) {
+    if (!(d.ci || []).length) return;
+    var STAV = { 0: 'prázdný (bez modulu)', 1: 'modul se spouští', 2: 'modul připraven', 3: 'modul vypnutý' };
+    var b = el('div', ''); b.style.cssText = 'margin:0 0 8px;padding:8px 10px;border:1px solid #d9e0ea;border-radius:6px;background:#f7f9fc';
+    d.ci.forEach(function (x) {
+      var r = el('div', ''), st = x.stav < 0 ? 'slot je v přijímači' : (STAV[x.stav] || 'stav ' + x.stav);
+      r.appendChild(el('b', '', 'CI slot ' + (x.slot + 1) + ': '));
+      var t = el('span', '', (x.modul ? x.modul + ' – ' : '') + st); t.style.color = x.stav === 2 ? '#1b7f3b' : x.stav === 0 ? '#7a8696' : '#17202e'; if (x.stav === 2) t.style.fontWeight = '600'; r.appendChild(t);
+      var p = [];
+      if ((x.caid || []).length) p.push('CAID ' + x.caid.join(', '));
+      if (x.tuner) p.push('zapojený za tuner ' + x.tuner);
+      if (x.vice) p.push('víc kanálů najednou: ' + ({ no: 'ne', yes: 'ano', auto: 'automaticky' }[x.vice] || x.vice));
+      if (x.pin) p.push('pevný PIN zapnutý');
+      if (x.kanaly) p.push('přiřazeno ' + x.kanaly + ' položek (kanály/poskytovatelé)');
+      if (p.length) r.appendChild(el('div', 's', p.join(' · ')));
+      b.appendChild(r)
+    });
+    if (d.cipom) { if (/nainstaluj|aktualizuj/.test(d.cipom)) { var cv = el('div'); b.appendChild(cv); pomVyzva(cv, 5, 'Podrobnosti modulu CI (název, CAID) ukáže pomocník E2 Studia.', esNacti) } else b.appendChild(el('div', 's', d.cipom.charAt(0).toUpperCase() + d.cipom.slice(1) + '.')) }
+    c.appendChild(b)
+  }
   function esNacti() {
     var s = $('ess'); s.className = 's'; s.textContent = 'Zjišťuji…';
     get('/emu/stav', {}, function (d) {
       var c = $('esc'); c.innerHTML = '';
       if (!d || d.chyba) { s.className = 'err'; s.textContent = (d && d.chyba) || 'Program neodpovídá.'; return }
-      if (!d.procesy.length) { s.className = 'err'; s.textContent = 'Žádný softcam neběží' + (d.aktivni && d.aktivni !== 'None' ? ' (v přijímači je zvolený ' + d.aktivni + ') – zkus ho restartovat.' : ' – vyber ho v sekci Pluginy a softcamy.'); return }
+      ciUkaz(d, c);
+      if (!d.procesy.length) { s.className = (d.ci || []).some(function (x) { return x.stav === 2 }) ? 's' : 'err'; s.textContent = 'Žádný softcam neběží' + (d.aktivni && d.aktivni !== 'None' ? ' (v přijímači je zvolený ' + d.aktivni + ') – zkus ho restartovat.' : ' – vyber ho v sekci Pluginy a softcamy.'); return }
       var t = 'Běží: ' + d.procesy.map(function (p) { return p.nazev + ' (' + doba(p.bezi) + ')' }).join(', ');
       if (d.verze) t += ' · verze ' + d.verze;
       if (d.aktivni && d.aktivni !== 'None') t += ' · v přijímači zvolený: ' + d.aktivni;
       s.className = 'ok'; s.textContent = t;
-      if (d.webif) { c.appendChild(el('div', 's', 'Podrobnosti nejsou: ' + d.webif + '.')); return }
+      // EMU_DALSI_V1: poslední ECM (/tmp/ecm.info, bez řídicích slov) u každého emulátoru
+      if ((d.ecminfo || []).length) {
+        var e = el('div', 's', 'Poslední ECM: ' + d.ecminfo.map(function (x) { return x.klic + ' ' + x.hodnota }).join(' · ')); e.style.marginBottom = '6px'; c.appendChild(e)
+      }
+      if (d.webif && !d.ctecky.length) { c.appendChild(el('div', 's', 'Podrobnosti nejsou: ' + d.webif + '.')); return }
+      if (d.webif) c.appendChild(el('div', 's', 'Pozor: ' + d.webif + '.'));
+      if (!d.ctecky.length) { c.appendChild(el('div', 's', d.zdroj === 'mgcamd' ? 'mgcamd zatím nemá žádný server (newcamd.list, cccamd.list…).' : 'Žádné čtečky ani servery.')); return }
       var ok = d.ctecky.filter(function (x) { return /CONNECTED|^OK|CARDOK/i.test(x.stav) }).length;
-      c.appendChild(el('div', '', 'Čtečky a servery: připojeno ' + ok + ' z ' + d.ctecky.length + (d.klienti.length ? ' · klientů ' + d.klienti.length : '')));
+      var zdr = { cccam: ' (CCcam)', mgcamd: ' (mgcamd)' }[d.zdroj] || '';
+      c.appendChild(el('div', '', 'Čtečky a servery' + zdr + ': připojeno ' + ok + ' z ' + d.ctecky.length + (d.klienti.length ? ' · klientů ' + d.klienti.length : '')));
+      var cz = function (v) { return d.zdroj === 'oscam' ? (v || '?') : ({ CONNECTED: 'připojeno', OFFLINE: 'nepřipojeno' }[v] || v || '?') };
+      var podr = function (x) { return [x.karty ? x.karty + ' karet' : '', x.caid ? 'CAID ' + x.caid : '', x.info || ''].filter(Boolean).join(' · ') };
+      var sKan = d.ctecky.some(function (x) { return x.kanal }), sPod = d.ctecky.some(function (x) { return podr(x) });
+      var sl = [['Název', function (x) { return x.nazev }], ['Protokol', function (x) { return x.protokol }], ['Stav', function (x) { return cz(x.stav) }]];
+      if (sPod) sl.push(['Podrobnosti', podr]);
+      if (sKan) sl.push(['Kanál', function (x) { return x.kanal }]);
+      sl.push(['ECM', function (x) { return x.ecm ? x.ecm + ' ms' : '' }]);
       var tb = el('table'); tb.style.cssText = 'width:100%;border-collapse:collapse;font-size:.88rem;margin-top:6px';
-      var hl = el('tr'); ['Název', 'Protokol', 'Stav', 'Kanál', 'ECM'].forEach(function (x) { var th = el('th', '', x); th.style.cssText = 'text-align:left;padding:3px 6px;border-bottom:1px solid #d9e0ea'; hl.appendChild(th) }); tb.appendChild(hl);
+      var hl = el('tr'); sl.forEach(function (x) { var th = el('th', '', x[0]); th.style.cssText = 'text-align:left;padding:3px 6px;border-bottom:1px solid #d9e0ea'; hl.appendChild(th) }); tb.appendChild(hl);
       d.ctecky.forEach(function (x) {
         var tr = el('tr'), barva = /CONNECTED|^OK|CARDOK/i.test(x.stav) ? '#1b7f3b' : /ERROR|OFF|NEEDINIT|DISABLED/i.test(x.stav) ? '#b3261e' : '#7a8696';
-        [x.nazev, x.protokol, x.stav || '?', x.kanal, x.ecm ? x.ecm + ' ms' : ''].forEach(function (v, i) { var td = el('td', '', v); td.style.cssText = 'padding:3px 6px;border-bottom:1px solid #eef1f5' + (i === 2 ? ';font-weight:600;color:' + barva : ''); tr.appendChild(td) });
+        sl.forEach(function (k, i) { var td = el('td', '', k[1](x)); td.style.cssText = 'padding:3px 6px;border-bottom:1px solid #eef1f5' + (i === 2 ? ';font-weight:600;color:' + barva : ''); tr.appendChild(td) });
         tb.appendChild(tr)
       });
-      c.appendChild(tb)
+      c.appendChild(tb);
+      if ((d.sdileni || []).length) {
+        var sh = el('div', 's', 'Sdílené karty (CCcam): ' + d.pocetsd + ' – ' + d.sdileni.map(function (x) { return x.caid + ' ' + x.system + ' ' + x.pocet + '×' + (x.minhop < 99 ? ' (hop ' + x.minhop + ')' : '') }).join(' · '));
+        sh.style.marginTop = '6px'; c.appendChild(sh)
+      }
     })
   }
   $('esob').onclick = esNacti;

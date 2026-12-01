@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"satelit-nastroj/box"
 	"satelit-nastroj/prubeh"
@@ -142,6 +143,8 @@ type Slot struct {
 	Popis     string `json:"popis"`
 	Image     string `json:"image"` // „openatv 7.5.1“, „neznámý image“, "" = prázdný
 	Sestaveni string `json:"sestaveni,omitempty"`
+	Usb       bool   `json:"usb,omitempty"`   // USB_SLOT_V1: rootfs na flashce (root=/dev/sd…)
+	UsbOK     bool   `json:"usbok,omitempty"` // USB_SLOT_V2: flashka s oddílem slotu je připojená
 }
 
 type Disk struct {
@@ -163,9 +166,16 @@ var infoSkript = box.IVInfo + box.BootNajdi + `grep -hE '^(machinemake|box_type|
 echo "host=$(cat /etc/hostname 2>/dev/null)"
 command -v ofgwrite >/dev/null && echo ofg=1
 A=$(cat $B/STARTUP 2>/dev/null)
+# BEZICI_SLOT_V1 (30. 11. 2026, viper4k: zápis do „volného“ slotu 2, ze kterého přijímač právě běžel – ofgwrite chtěl
+# zastavit GUI): běžící slot podle /proc/cmdline (root= + rootsubdir=), ne podle /boot/STARTUP (= slot pro PŘÍŠTÍ start).
+# Shoda se STARTUP jen záložně, když cmdline nesedí na žádný slot (root=UUID, /dev/root…).
+CR=$(tr ' ' '\n' < /proc/cmdline | sed -n 's/^root=//p' | head -n 1); CS=$(tr ' ' '\n' < /proc/cmdline | sed -n 's/^rootsubdir=//p' | head -n 1)
+CM=0; for f in $B/STARTUP_[0-9]*; do [ -f "$f" ] || continue
+ [ -n "$CR" ] && [ "$(grep -o 'root=[^ ]*' "$f" | head -n 1 | cut -d= -f2-)" = "$CR" ] && [ "$(grep -o 'rootsubdir=[^ ]*' "$f" | head -n 1 | cut -d= -f2-)" = "$CS" ] && CM=1; done
 for f in $B/STARTUP_[0-9]*; do [ -f "$f" ] || continue; n=${f##*_}; case "$n" in *[!0-9]*) continue;; esac
  r=$(grep -o 'root=[^ ]*' "$f" | head -n 1 | cut -d= -f2-); sd=$(grep -o 'rootsubdir=[^ ]*' "$f" | head -n 1 | cut -d= -f2-)
- k=$(grep -o 'kernel[0-9]*' "$f" | head -n 1); akt=0; [ "$(cat "$f")" = "$A" ] && akt=1
+ k=$(grep -o 'kernel[0-9]*' "$f" | head -n 1); akt=0
+ if [ $CM = 1 ]; then [ "$r" = "$CR" ] && [ "$sd" = "$CS" ] && akt=1; else [ "$(cat "$f")" = "$A" ] && akt=1; fi
  iv=; odp=
  if [ $akt = 1 ]; then iv=/
  else
@@ -230,6 +240,15 @@ func InfoPrijimace() (*Prijimac, error) {
 			if len(x) >= 3 {
 				n, _ := strconv.Atoi(x[0])
 				sl := Slot{Cislo: n, Aktualni: x[1] == "1", Popis: strings.TrimSpace(x[2])}
+				sl.Usb = strings.Contains(" "+sl.Popis, " /dev/sd")
+				if sl.Usb {
+					for _, w := range strings.Fields(sl.Popis) {
+						if reUSB.MatchString(w) {
+							o, _ := box.Prikaz("[ -b " + w + " ] && echo E2S_ANO")
+							sl.UsbOK = strings.Contains(o, "E2S_ANO")
+						}
+					}
+				}
 				if len(x) == 5 {
 					sl.Image, sl.Sestaveni = strings.TrimSpace(x[3]), strings.TrimSpace(x[4])
 				}
@@ -494,6 +513,24 @@ func flash(r *Rozbor, v Volby, p *prubeh.Prubeh) error {
 			return errors.New("vyber slot, do kterého se image nahraje")
 		}
 	}
+	// OFGWRITE_VERZE_V1: běžící systém zapisuje jen ofgwrite (init 2 z dočasného /newroot) – stará 4.x na openATV 8 neumí
+	// zkopírovat knihovny (libcrypt není v /lib) → „sh: init: command not found / Error switching runmode!“ (viper4k 30. 11.)
+	if aktualni && !v.Nanecisto {
+		if err := zajistiOfgwrite(p); err != nil {
+			return err
+		}
+	}
+	// BEZICI_SLOT_V1: druhá pojistka – slot, který podle /proc/cmdline (nebo STARTUP) běží, se jako „volný“ nepřepisuje
+	// (jen běh slotu – ne eMMC: sloty bývají i na USB, např. root=/dev/sda2; kontrola eMMC patří jen k přímému zápisu z PC)
+	// USB_SLOT_V2: slot na flashce jen přímo z počítače (ofgwrite -mN USB slot neumí a sáhl na běžící systém; flashku
+	// navíc přijímač připojí jako disk a ofgwrite by rozbaloval na ni)
+	usbSlot := pr.Multi && !aktualni && strings.HasPrefix(slotRoot(v.Slot), "/dev/sd")
+	if usbSlot && !muzePrimo(r, pr, v.Slot) {
+		return fmt.Errorf("slot %d je na USB flashce – do něj jde nahrát ZIP z počítače nebo Image z internetu (ZIP z disku přijímače ne). Nic se nezapsalo", v.Slot)
+	}
+	if pr.Multi && !aktualni && slotBezi(v.Slot) {
+		return fmt.Errorf("přijímač teď běží ze slotu %d. Nic se nezapsalo – vyber jiný slot, nebo nejdřív restartuj přijímač do jiného slotu", v.Slot)
+	}
 	// disk s místem (rootfs se rozbaluje mimo flash; ofgwrite čte z disku)
 	potreba := potrebaPro(r)
 	zipBox := ""
@@ -501,8 +538,8 @@ func flash(r *Rozbor, v Volby, p *prubeh.Prubeh) error {
 		zipBox = r.Zip
 	}
 	disk := pr.KamRozbalit(potreba, zipBox)
-	if (disk == "" || disk == Pamet) && muzePrimo(r, pr, v.Slot) {
-		// bez disku/flashky: do slotu, který neběží, rovnou z počítače (primo.go)
+	if (disk == "" || disk == Pamet || usbSlot) && muzePrimo(r, pr, v.Slot) {
+		// bez disku/flashky: do slotu, který neběží, rovnou z počítače (primo.go); USB slot vždy takhle
 		if v.Obnovit {
 			return errors.New("obnova nastavení po nahrání potřebuje disk nebo USB flashku se zálohou – vlož flashku, nebo nahraj image bez obnovy")
 		}
@@ -600,9 +637,45 @@ func flash(r *Rozbor, v Volby, p *prubeh.Prubeh) error {
 	}
 	// běžící systém: ofgwrite zastaví Enigmu, zapíše a restartuje – spojení se přeruší, proto na pozadí s logem na disku
 	p.Krok("Zapisuji image do běžícího systému – přijímač se po zápisu sám restartuje…", 80)
-	box.Prikaz("nohup ofgwrite -f " + par + " '" + cil + "' > '" + disk + "/images/e2studio-ofgwrite.log' 2>&1 </dev/null &")
+	logf := disk + "/images/e2studio-ofgwrite.log"
+	box.Prikaz(uklidNewroot + "; rm -f '" + logf + "'; nohup ofgwrite -f " + par + " '" + cil + "' > '" + logf + "' 2>&1 </dev/null &")
 	p.Zapis("ofgwrite běží. Přijímač teď vypne obraz, zapíše image (několik minut) a restartuje se. Nevypínej ho ze sítě!")
-	p.Zapis("Po naběhnutí se připoj znovu – čerstvý image nemá heslo root, program ho pak nastaví přes telnet. Log zápisu: " + disk + "/images/e2studio-ofgwrite.log")
+	// OFGWRITE_SLEDOVANI_V1 (30. 11. 2026, viper4k „Error switching runmode!“): log sledovat – když ofgwrite skončí chybou
+	// (Enigma nejde zastavit…), nic se nezapsalo a přijímač běží dál; dřív program jen ohlásil spuštění a o chybě nevěděl
+	videno := 0
+	for i := 0; i < 120; i++ {
+		time.Sleep(2 * time.Second)
+		o, _ := box.Prikaz("cat '" + logf + "' 2>/dev/null; echo E2S_ZIJE")
+		if !strings.Contains(o, "E2S_ZIJE") {
+			p.Zapis("Spojení s přijímačem se přerušilo – přijímač zapisuje image nebo se už restartuje. Po naběhnutí se připoj znovu (čerstvý image nemá heslo root, program ho pak nastaví přes telnet).")
+			return nil
+		}
+		o = strings.TrimSpace(strings.Replace(o, "E2S_ZIJE", "", 1))
+		radky := strings.Split(o, "\n")
+		od := videno
+		if od > len(radky) {
+			od = len(radky)
+		}
+		for _, x := range radky[od:] {
+			if strings.TrimSpace(x) != "" {
+				p.Zapis(x)
+			}
+		}
+		if len(radky) > videno {
+			videno = len(radky)
+		}
+		switch {
+		case strings.Contains(o, "Error switching runmode") || strings.Contains(o, "could not be stopped") ||
+			strings.Contains(o, "nothing was flashed") || strings.Contains(o, "Error flashing") || strings.Contains(o, "Abort"):
+			box.Prikaz("init 3 2>/dev/null; pidof enigma2 >/dev/null || /etc/init.d/enigma2 start 2>/dev/null; " + uklidNewroot)
+			return errors.New("ofgwrite skončil chybou (výpis výše) – nic se nezapsalo, přijímač běží dál se starým image")
+		case strings.Contains(o, "Successfully flashed"):
+			p.Krok("Image je zapsaný, přijímač se restartuje…", 98)
+			p.Zapis("Zápis hotový, přijímač se restartuje do nového image. Po naběhnutí se připoj znovu (čerstvý image nemá heslo root, program ho pak nastaví přes telnet).")
+			return nil
+		}
+	}
+	p.Zapis("ofgwrite pořád běží (déle než 4 minuty). Nech přijímač zapnutý, po restartu se připoj znovu. Log: " + logf)
 	return nil
 }
 
@@ -730,5 +803,77 @@ cp $f $B/STARTUP 2>&1 && sync && cmp -s $f $B/STARTUP && echo E2S_OK
 		return errors.New("přepnutí slotu se nepovedlo – /boot/STARTUP nejde přepsat: " + box.Zkrat(o))
 	}
 	box.Prikaz("(sleep 2; reboot) >/dev/null 2>&1 </dev/null &")
+	return nil
+}
+
+// slotBezi: běží přijímač ze slotu n? root= a rootsubdir= ze STARTUP_n proti /proc/cmdline (BEZICI_SLOT_V1)
+func slotBezi(n int) bool {
+	o, _ := box.Prikaz(box.BootNajdi + fmt.Sprintf(`f=$B/STARTUP_%d
+if [ -f "$f" ]; then
+ CR=$(tr ' ' '\n' < /proc/cmdline | sed -n 's/^root=//p' | head -n 1); CS=$(tr ' ' '\n' < /proc/cmdline | sed -n 's/^rootsubdir=//p' | head -n 1)
+ r=$(grep -o 'root=[^ ]*' "$f" | head -n 1 | cut -d= -f2- | tr -d "'\""); sd=$(grep -o 'rootsubdir=[^ ]*' "$f" | head -n 1 | cut -d= -f2- | tr -d "'\"")
+ [ -n "$CR" ] && [ "$r" = "$CR" ] && [ "$sd" = "$CS" ] && echo E2S_BEZI
+fi
+`, n) + box.BootKonec)
+	return strings.Contains(o, "E2S_BEZI")
+}
+
+// slotRoot: root= ze STARTUP_n (prázdné, když slot není)
+func slotRoot(n int) string {
+	o, _ := box.Prikaz(box.BootNajdi + fmt.Sprintf(`f=$B/STARTUP_%d; [ -f "$f" ] && echo "E2S_R=$(grep -o 'root=[^ ]*' "$f" | head -n 1 | cut -d= -f2- | tr -d "'\"")"
+`, n) + box.BootKonec)
+	if i := strings.Index(o, "E2S_R="); i >= 0 {
+		return strings.TrimSpace(strings.SplitN(o[i+6:], "\n", 2)[0])
+	}
+	return ""
+}
+
+// ofgwriteStav: verze ofgwrite a jestli zvládne zápis běžícího systému. OFGWRITE_VERZE_V2 (30. 11. 2026): kontrola
+// řetězce v binárce (V1) vzdálený viper4k s ofgwrite 4.5.5 na image z 2019 pustila a zápis stejně skončil „sh: init:
+// command not found / Error switching runmode!“. Teď podle verze: ≥ 4.8 (GigaBlue 4.8.0, viper 5.0.4 ověřeno) nebo
+// libcrypt v /lib (starší image, kde ho ofgwrite najde).
+func ofgwriteStav() (string, bool) {
+	o, _ := box.Prikaz(`v=$(ofgwrite --help 2>&1 | grep -o 'Utility v[0-9][0-9.]*' | head -n 1 | cut -dv -f2); echo "V=$v"; ls /lib/libcrypt* >/dev/null 2>&1 && echo E2S_LIB`)
+	v := ""
+	for _, r := range strings.Split(o, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(r), "V=") {
+			v = strings.TrimPrefix(strings.TrimSpace(r), "V=")
+		}
+	}
+	return v, v != "" && (strings.Contains(o, "E2S_LIB") || verzeAspon(v, 4, 8))
+}
+
+// verzeAspon: „4.10.1“ ≥ 4.8?
+func verzeAspon(v string, hl, ved int) bool {
+	c := strings.Split(v, ".")
+	a, _ := strconv.Atoi(c[0])
+	b := 0
+	if len(c) > 1 {
+		b, _ = strconv.Atoi(c[1])
+	}
+	return a > hl || (a == hl && b >= ved)
+}
+
+// zajistiOfgwrite: použitelný ofgwrite pro zápis běžícího systému, jinak aktualizace z feedu, jinak chyba s radou
+func zajistiOfgwrite(p *prubeh.Prubeh) error {
+	v, ok := ofgwriteStav()
+	if v == "" {
+		return errors.New("v přijímači není ofgwrite – bez něj běžící systém přepsat nejde")
+	}
+	if ok {
+		return nil
+	}
+	p.Krok("ofgwrite v přijímači je starý ("+v+") a na tomto image by selhal – aktualizuji ho z feedu…", 4)
+	o, _ := box.Prikaz("opkg update >/dev/null 2>&1; opkg install ofgwrite 2>&1 | tail -n 3")
+	for _, r := range strings.Split(strings.TrimSpace(o), "\n") {
+		if strings.TrimSpace(r) != "" {
+			p.Zapis(r)
+		}
+	}
+	v2, ok2 := ofgwriteStav()
+	if !ok2 {
+		return fmt.Errorf("ofgwrite v přijímači je starý (%s) a novější ve feedu tohoto image není – zápis běžícího systému by skončil chybou „Error switching runmode“, proto jsem nic nezačal. U starého image použij Obnovu z USB (níže v Image z internetu), nebo nahraj image do jiného slotu", v2)
+	}
+	p.Zapis("ofgwrite aktualizován: " + v + " → " + v2 + ".")
 	return nil
 }

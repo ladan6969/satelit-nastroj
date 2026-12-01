@@ -18,7 +18,7 @@ import (
 var pomocnikSoubory embed.FS
 
 const PomocnikSlozka = "/usr/lib/enigma2/python/Plugins/Extensions/E2StudioPomocnik"
-const PomocnikVerze = "4"
+const PomocnikVerze = "7" // 5: příkaz ci (CI_V1); 6: autodiseqc (AUTODISEQC_V1); 7: scan (HLEDANI_V1)
 
 var (
 	pomMu    sync.Mutex
@@ -39,7 +39,8 @@ func PomocnikPrikaz(prikaz string, cekej time.Duration) (string, bool) {
 	id := fmt.Sprintf("e2s%d%d", time.Now().Unix()%100000, pomN)
 	pomMu.Unlock()
 	kol := int(cekej / (200 * time.Millisecond))
-	o, _ := Prikaz(`printf '%s %s\n' ` + id + ` ` + prikaz + ` > /tmp/e2studio.cmd.tmp && mv -f /tmp/e2studio.cmd.tmp /tmp/e2studio.cmd
+	// prikaz v uvozovkách – víc slov (autodiseqc 1 2) by printf rozdělil na víc řádků
+	o, _ := Prikaz(`printf '%s %s\n' ` + id + ` '` + strings.ReplaceAll(strings.ReplaceAll(prikaz, "\n", " "), "'", `'\''`) + `' > /tmp/e2studio.cmd.tmp && mv -f /tmp/e2studio.cmd.tmp /tmp/e2studio.cmd
 i=0; while [ $i -lt ` + fmt.Sprint(kol) + ` ]; do
  if [ -f /tmp/e2studio.out ]; then read -r a b < /tmp/e2studio.out; [ "$a" = "` + id + `" ] && { rm -f /tmp/e2studio.out; echo "E2S_ODP $b"; exit 0; }; fi
  usleep 200000 2>/dev/null || sleep 1; i=$((i+1)); done

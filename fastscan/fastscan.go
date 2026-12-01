@@ -36,10 +36,21 @@ n userbouquet.SkylinkCzechRepublic.tv "` + cz + `"
 n userbouquet.SkylinkSlovakRepublic.tv "` + sk + `"
 n userbouquet.SkylinkCZ.tv "` + cz + `"
 n userbouquet.SkylinkSK.tv "` + sk + `"
+` + UklidDuplicit + `
 [ $Z = 1 ] && wget -q -O /dev/null "http://127.0.0.1/web/servicelistreload?mode=2"
 exit 0
 `
 }
+
+// UklidDuplicit: DUPLICITY_PREHLEDU_V1 (30. 11. 2026, vzdálený viper4k s image z 2019): starý plugin Fast Scan hledá svůj
+// přehled v bouquets.tv podle přesného řádku „… ORDER BY bouquet“ – po přejmenování (… ORDER BY bouquet:CANAL+ Česko) ho
+// nenašel a přidal DRUHÝ odkaz na stejný soubor → v seznamu dva stejné přehledy. Druhý a další odkaz na stejný soubor
+// (i s jeho #DESCRIPTION) se odstraní; nastavuje Z=1 (obnovit seznam), když se něco změnilo.
+const UklidDuplicit = `for B in "$E/bouquets.tv" "$E/bouquets.radio"; do [ -f "$B" ] || continue
+  awk '{ if (index($0, "FROM BOUQUET \"")) { k = $0; sub(/.*FROM BOUQUET "/, "", k); sub(/".*/, "", k); if (vid[k]++) { pryc = 1; next } pryc = 0 }
+    else if ($0 ~ /^#DESCRIPTION/ && pryc) { pryc = 0; next } else pryc = 0; print }' "$B" > "$B.e2s" &&
+  if cmp -s "$B" "$B.e2s"; then rm -f "$B.e2s"; else mv -f "$B.e2s" "$B"; Z=1; fi
+done`
 
 const cronHledej = `C=; for d in /etc/cron/crontabs /var/spool/cron/crontabs; do [ -d "$d" ] && C="$d/root" && break; done`
 
@@ -220,4 +231,28 @@ init 3`)
 		}
 	}
 	return errors.New("GUI přijímače po restartu nenaběhlo do 4 minut, zkontroluj přijímač")
+}
+
+var reNazvySkriptu = regexp.MustCompile(`(?m)^n userbouquet\.Skylink(CzechRepublic|SlovakRepublic)\.tv "([^"]*)"`)
+
+// UklidPoSkenu: po Fast Scanu z E2 Studia hned odstranit zdvojené odkazy na přehledy (DUPLICITY_PREHLEDU_V1); starší
+// skript přejmenování v přijímači (bez úklidu) přepsat novým se stejnými názvy, ať úklid dělá i cron
+func UklidPoSkenu(p *prubeh.Prubeh) {
+	if o, _ := box.Prikaz("cat " + Skript + " 2>/dev/null"); strings.Contains(o, "n userbouquet.SkylinkCzechRepublic.tv") && !strings.Contains(o, "FROM BOUQUET") {
+		cz, sk := "", ""
+		for _, m := range reNazvySkriptu.FindAllStringSubmatch(o, -1) {
+			if m[1] == "CzechRepublic" {
+				cz = m[2]
+			} else {
+				sk = m[2]
+			}
+		}
+		if reNazev.MatchString(cz) && reNazev.MatchString(sk) {
+			box.ZapisSoubor(Skript, skriptNazvy(cz, sk))
+		}
+	}
+	o, _ := box.Prikaz("E=" + box.Etc() + "; Z=0\n" + UklidDuplicit + "\n[ $Z = 1 ] && { wget -q -O /dev/null 'http://127.0.0.1/web/servicelistreload?mode=2'; echo E2S_UKLIZENO; }; true")
+	if strings.Contains(o, "E2S_UKLIZENO") {
+		p.Zapis("Fast Scan přidal do seznamu přehledů druhý odkaz na stejný přehled – zdvojený odkaz jsem odstranil.")
+	}
 }

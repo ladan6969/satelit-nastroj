@@ -17,13 +17,15 @@ import (
 	"strings"
 )
 
-var verze = "0.15.1" // var kvůli -ldflags -X (zkušební sestavení)
+var verze = "0.15.19" // var kvůli -ldflags -X (zkušební sestavení)
 const nazev = "E2 Studio"
 
 // ── stav přijímače ───────────────────────────────────────────────────────
 func info() (map[string]any, error) {
 	e := box.Etc()
 	o, err := box.Prikaz(box.IVInfo + `echo "model=$(cat /etc/hostname 2>/dev/null)"
+ei() { sed -n "s/^$1=//p" /usr/lib/enigma.info 2>/dev/null | head -n 1 | tr -d "'\""; }
+echo "nazev=$(echo "$(ei displaybrand) $(ei displaymodel)" | sed 's/^ *//;s/ *$//')"
 echo "image=$(ivinfo '' | cut -d'|' -f1 | cut -d' ' -f1)"
 { [ -f ` + e + `/userbouquet.SkylinkCzechRepublic.tv ] || [ -f ` + e + `/userbouquet.SkylinkCZ.tv ]; } && echo "cz=1"
 { [ -f ` + e + `/userbouquet.SkylinkSlovakRepublic.tv ] || [ -f ` + e + `/userbouquet.SkylinkSK.tv ]; } && echo "sk=1"
@@ -73,7 +75,7 @@ if [ -d $B ] && ! grep -qiE "^config.(misc.fastscan|plugins.FastScan).auto=false
 			continue
 		}
 		switch k {
-		case "model", "image":
+		case "model", "image", "nazev": // NAZEV_MODELU_V1: celý název modelu (displaybrand + displaymodel)
 			m[k] = v
 		case "cz", "sk", "nazvy", "hdd", "fastscan", "fs_ma", "fs_feed", "s235":
 			m[k] = true
@@ -122,6 +124,7 @@ if [ -d $B ] && ! grep -qiE "^config.(misc.fastscan|plugins.FastScan).auto=false
 type Volby struct {
 	Srvid        bool
 	OscamDir     string
+	Srvid2       bool // SRVID2_NOVY_V1: vytvořit oscam.srvid2, i když ještě není
 	InstalovatFS bool
 	ProviderFS   string
 	FastScan     bool
@@ -143,9 +146,12 @@ func uprav(v Volby, p *prubeh.Prubeh) error {
 		err = fastscan.Instaluj(v.ProviderFS, p)
 	}
 	fastscan.ZacniBeh()
-	if err == nil && v.InstalovatFS {
+	// FS_INSTALACE_VSE_V1 (30. 11. 2026, uživatel: „fastscan bez pomocníka nainstaluje jen první provider“): po instalaci
+	// pluginu dřív jen jeden sken (ProviderFS) a další zaškrtnuté země se přeskočily – teď stejně jako u nainstalovaného
+	if err == nil && v.InstalovatFS && len(v.FS.Zeme) == 0 {
 		fastscan.Spust(p)
-	} else if err == nil && v.FastScan {
+		fastscan.UklidPoSkenu(p)
+	} else if err == nil && (v.FastScan || v.InstalovatFS) {
 		for _, z := range v.FS.Zeme { // FS_VYBER_V1: každá zaškrtnutá země zvlášť a v pořadí, jako ruční Fast Scan v přijímači
 			f := v.FS
 			f.Posk = z
@@ -153,6 +159,9 @@ func uprav(v Volby, p *prubeh.Prubeh) error {
 				break
 			}
 			fastscan.Spust(p)
+		}
+		if err == nil {
+			fastscan.UklidPoSkenu(p)
 		}
 		if err == nil && len(v.FS.Zeme) > 1 { // FS_PORADI_V1: přehledy zemí nahoru ve zvoleném pořadí
 			var tv, ra []string
@@ -179,7 +188,7 @@ func uprav(v Volby, p *prubeh.Prubeh) error {
 		err = picony.Spustit(picony.Volby{Rozliseni: v.Rozliseni, Styl: v.Styl, Rozsah: v.Rozsah, Dir: v.Dir, Zaloha: v.Zaloha}, p)
 	}
 	if err == nil && v.Srvid {
-		err = softcam.Nahraj(v.OscamDir, p)
+		err = softcam.Nahraj(v.OscamDir, v.Srvid2, p)
 	}
 	return err
 }
