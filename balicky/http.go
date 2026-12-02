@@ -49,12 +49,12 @@ func Pridej(m *http.ServeMux, h web.H) {
 		if !h.Smi(w, r) {
 			return
 		}
-		b, n, err := Hledej(r.URL.Query().Get("q"), r.URL.Query().Get("druh"))
+		b, n, k, err := HledejKat(r.URL.Query().Get("q"), r.URL.Query().Get("druh"), r.URL.Query().Get("kat")) // KATEGORIE_V1
 		if err != nil {
 			h.Chyba(w, err)
 			return
 		}
-		h.JSN(w, map[string]any{"baliky": b, "celkem": n})
+		h.JSN(w, map[string]any{"baliky": b, "celkem": n, "kategorie": k})
 	})
 	m.HandleFunc("/bal/akce", func(w http.ResponseWriter, r *http.Request) {
 		var q struct {

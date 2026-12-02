@@ -39,6 +39,38 @@ type Balik struct {
 	Verze        string `json:"verze"`
 	Popis        string `json:"popis,omitempty"`
 	Nainstalovan string `json:"nainstalovan,omitempty"` // nainstalovaná verze
+	Kat          string `json:"kat,omitempty"`          // KATEGORIE_V1: kategorie pluginu (extensions, systemplugins…)
+}
+
+// KATEGORIE_V1 (1. 12. 2026, uživatel: „pluginy jsou dělené do kategorií“): kategorie = slovo za enigma2-plugin-
+// (enigma2-plugin-extensions-epgsearch → extensions), ostatní balíky „ostatni“
+func Kategorie(n string) string {
+	if !strings.HasPrefix(n, "enigma2-plugin-") {
+		if druh(n) == "softcamy" {
+			return "softcams"
+		}
+		return "ostatni"
+	}
+	k := strings.TrimPrefix(n, "enigma2-plugin-")
+	if i := strings.Index(k, "-"); i > 0 {
+		k = k[:i]
+	}
+	return k
+}
+
+// NazevKat: česky pro okno (neznámé zůstanou tak, jak jsou v názvu)
+var NazevKat = map[string]string{
+	"extensions": "Rozšíření", "systemplugins": "Systémové", "skins": "Skiny", "skincomponents": "Součásti skinů",
+	"drivers": "Ovladače", "softcams": "Softcamy", "picons": "Picony", "settings": "Seznamy kanálů",
+	"font": "Písma", "fonts": "Písma", "languages": "Jazyky", "locale": "Jazyky", "po": "Jazyky", "display": "Displej",
+	"weblinks": "Webové odkazy", "skinpacks": "Balíčky skinů", "lcdpicons": "Picony na displej", "subscription": "Předplatné", "security": "Zabezpečení", "potrzebne": "Potřebné", "ostatni": "Ostatní balíky",
+}
+
+type KatPocet struct {
+	Kat    string `json:"kat"`
+	Nazev  string `json:"nazev"`
+	Pocet  int    `json:"pocet"`
+	Instal int    `json:"instal"`
 }
 
 var (
@@ -109,9 +141,16 @@ func druh(n string) string {
 
 // Hledej ve feedu i v nainstalovaných. druh: pluginy | softcamy | vse | nainstalovane
 func Hledej(q, d string) ([]Balik, int, error) {
+	b, n, _, err := HledejKat(q, d, "")
+	return b, n, err
+}
+
+// HledejKat: jako Hledej, navíc jen kategorie kat ("" = všechny) a počty po kategoriích (bez ohledu na kat)
+func HledejKat(q, d, kat string) ([]Balik, int, []KatPocet, error) {
 	if err := nacti(false); err != nil {
-		return nil, 0, err
+		return nil, 0, nil, err
 	}
+	pocty := map[string]*KatPocet{}
 	q = kanaly.BezDia(strings.TrimSpace(q))
 	mu.Lock()
 	defer mu.Unlock()
@@ -132,6 +171,22 @@ func Hledej(q, d string) ([]Balik, int, error) {
 		}
 		videno[b.Nazev] = true
 		b.Nainstalovan = instal[b.Nazev]
+		b.Kat = Kategorie(b.Nazev)
+		kp := pocty[b.Kat]
+		if kp == nil {
+			kp = &KatPocet{Kat: b.Kat, Nazev: NazevKat[b.Kat]}
+			if kp.Nazev == "" {
+				kp.Nazev = b.Kat
+			}
+			pocty[b.Kat] = kp
+		}
+		kp.Pocet++
+		if b.Nainstalovan != "" {
+			kp.Instal++
+		}
+		if kat != "" && b.Kat != kat {
+			return
+		}
 		out = append(out, b)
 	}
 	for _, b := range feed {
@@ -144,13 +199,29 @@ func Hledej(q, d string) ([]Balik, int, error) {
 		if (out[i].Nainstalovan != "") != (out[j].Nainstalovan != "") {
 			return out[i].Nainstalovan != ""
 		}
+		if (out[i].Kat == "ostatni") != (out[j].Kat == "ostatni") { // KATEGORIE_V1: pluginy před knihovnami
+			return out[j].Kat == "ostatni"
+		}
 		return out[i].Nazev < out[j].Nazev
 	})
 	celkem := len(out)
 	if len(out) > 400 {
 		out = out[:400]
 	}
-	return out, celkem, nil
+	kats := make([]KatPocet, 0, len(pocty))
+	for _, k := range pocty {
+		kats = append(kats, *k)
+	}
+	sort.Slice(kats, func(i, j int) bool { // nejvíc balíků nahoře, „ostatní“ na konec
+		if (kats[i].Kat == "ostatni") != (kats[j].Kat == "ostatni") {
+			return kats[j].Kat == "ostatni"
+		}
+		if kats[i].Pocet != kats[j].Pocet {
+			return kats[i].Pocet > kats[j].Pocet
+		}
+		return kats[i].Nazev < kats[j].Nazev
+	})
+	return out, celkem, kats, nil
 }
 
 // StariFeedu: kolik sekund je seznam balíků (opkg update) starý; -1 = žádný seznam

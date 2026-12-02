@@ -195,14 +195,24 @@
     clearTimeout(bQ);
     bQ = setTimeout(function () {
       var l = $('bl'); l.innerHTML = '<li class="s">Načítám seznam balíků…</li>';
-      get('/bal/hledat', { q: $('bq').value, druh: $('bd').value }, function (d) {
+      get('/bal/hledat', { q: $('bq').value, druh: $('bd').value, kat: $('bk').value }, function (d) {
         l.innerHTML = '';
         if (!d || d.chyba) { l.appendChild(el('li', 'x', (d && d.chyba) || 'Program neodpovídá.')); return }
+        // KATEGORIE_V1 (1. 12. 2026): kategorie pluginů s počty (nainstalované zvlášť), vybraná zůstává i s nulou
+        var bk = $('bk'), vyb = bk.value, vse = 0, vseI = 0, ma = false; bk.innerHTML = '';
+        (d.kategorie || []).forEach(function (k) { vse += k.pocet; vseI += k.instal });
+        var opt = function (v, t) { var o = el('option', '', t); o.value = v; bk.appendChild(o); return o };
+        var pop = function (p, i) { return ' (' + p + ($('bd').value !== 'nainstalovane' && i ? ', nainstalováno ' + i : '') + ')' };
+        opt('', 'Všechny kategorie' + pop(vse, vseI));
+        (d.kategorie || []).forEach(function (k) { opt(k.kat, k.nazev + pop(k.pocet, k.instal)); if (k.kat === vyb) ma = true });
+        if (vyb && !ma) opt(vyb, vyb + ' (0)');
+        bk.value = vyb;
         $('bn').textContent = d.celkem > d.baliky.length ? 'Zobrazeno ' + d.baliky.length + ' z ' + d.celkem + ', upřesni hledání.' : d.celkem + ' balíků';
         if (!d.baliky.length) l.appendChild(el('li', 's', 'Nic nenalezeno.'));
         d.baliky.forEach(function (b) {
           var li = el('li'), ch = el('input'); ch.type = 'checkbox'; ch.value = b.nazev; ch.onclick = function (e) { e.stopPropagation() };
           li.appendChild(ch); var n = el('span', 'n'); n.appendChild(el('b', '', b.nazev.replace(/^enigma2-plugin-/, ''))); if (b.popis) n.appendChild(el('span', 'o', b.popis)); li.appendChild(n);
+          if (b.kat && !$('bk').value) { var kt = $('bk').querySelector('option[value="' + b.kat + '"]'); n.appendChild(el('span', 'o', '📂 ' + (kt ? kt.textContent.replace(/ \(.*$/, '') : b.kat))) }
           li.appendChild(el('span', b.nainstalovan ? 'ok' : 'v2', b.nainstalovan ? ('nainstalováno ' + b.nainstalovan + (b.verze && b.verze !== b.nainstalovan ? ' → ' + b.verze : '')) : b.verze));
           li.title = b.nazev; li.onclick = function () { ch.checked = !ch.checked }; l.appendChild(li)
         })
@@ -238,7 +248,7 @@
     })
   }
   function vybraneBal() { return [].map.call($('bl').querySelectorAll('input:checked'), function (c) { return c.value }) }
-  $('bq').oninput = bHledej; $('bd').onchange = bHledej;
+  $('bq').oninput = bHledej; $('bd').onchange = bHledej; $('bk').onchange = bHledej; // KATEGORIE_V1
   $('bu').onclick = function () { bAkce('update', null, this) };
   $('bg').onclick = function () { if (confirm('Restartovat GUI přijímače? Sledování se asi na minutu přeruší.')) bAkce('gui', null, $('bg')) };
   $('bi').onclick = function () { var v = vybraneBal(); if (!v.length) return hlaska($('bpv'), { chyba: 'Zaškrtni balíky.' }); $('bpr').hidden = false; bAkce('instalovat', { Baliky: v }, $('bi')) };

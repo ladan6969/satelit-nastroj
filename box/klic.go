@@ -101,7 +101,7 @@ func UlozKlic() error {
 	if !strings.Contains(o, "E2S_OK") {
 		return errors.New("klíč nejde do přijímače uložit: " + Zkrat(o))
 	}
-	k, err := vytoc(adresa, "", true)
+	k, err := vytoc(adresa, "", true, false)
 	if err != nil {
 		return errors.New("klíč je v přijímači uložený, ale přihlášení jen klíčem nefunguje (SSH server přijímače klíče asi nepodporuje) – dál se přihlašuj heslem")
 	}

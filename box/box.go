@@ -4,6 +4,7 @@ package box
 
 import (
 	"bytes"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -37,8 +38,9 @@ var ErrNepripojeno = errors.New("přijímač není připojený")
 
 // ErrHeslo: přijímač heslo odmítl; ErrBezSSH: SSH neodpovídá (čerstvý image bez hesla mívá jen telnet)
 var (
-	ErrHeslo  = errors.New("Přijímač odmítl heslo. Zadej heslo uživatele root, u mnoha přijímačů je prázdné.")
-	ErrBezSSH = errors.New("K přijímači se nejde připojit. Zkontroluj IP adresu a že je zapnutý a ve stejné síti.")
+	ErrHeslo   = errors.New("Přijímač odmítl heslo. Zadej heslo uživatele root, u mnoha přijímačů je prázdné.")
+	ErrBezSSH  = errors.New("K přijímači se nejde připojit. Zkontroluj IP adresu a že je zapnutý a ve stejné síti.")
+	ErrSSHVisi = errors.New("Přijímač na SSH odpověděl, ale přihlášení nedokončil ani za 25 s. Restartuj přijímač (nebo jen síťové služby) a zkus to znovu.")
 )
 
 // Etc: složka nastavení Enigma2; SAT_ETC jen pro zkoušky.
@@ -144,9 +146,47 @@ func PrikazVstup(c string, vstup io.Reader) (string, error) {
 	return string(o), err
 }
 
+// KROKY_PRIPOJENI_V1 (1. 12. 2026, uživatel: „proč to nezkusí ssh a nedá hlášku ssh ok“): průběh připojení
+// po krocích, okno ho čte přes /pripojit-stav, dokud čeká na odpověď
+var stavMu sync.Mutex
+var stavPripojeni string
+
+func Krok(s string)         { stavMu.Lock(); stavPripojeni = s; stavMu.Unlock() }
+func KrokPripojeni() string { stavMu.Lock(); defer stavMu.Unlock(); return stavPripojeni }
+
+var portyPripojeni string
+
+// Porty: které služby přijímač nabízí (naráz, nejvýš 2 s) – „SSH ✓ · telnet ✓ · FTP ✗ · web ✓“
+func Porty(adresa string) string {
+	sl := []struct{ jm, port string }{{"SSH", "22"}, {"telnet", "23"}, {"FTP", "21"}, {"web", "80"}}
+	v := make([]string, len(sl))
+	var wg sync.WaitGroup
+	for i, x := range sl {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			z := "✗"
+			if c, err := net.DialTimeout("tcp", net.JoinHostPort(adresa, x.port), 2*time.Second); err == nil {
+				c.Close()
+				z = "✓"
+			}
+			v[i] = x.jm + " " + z
+		}()
+	}
+	wg.Wait()
+	r := strings.Join(v, " · ")
+	stavMu.Lock()
+	portyPripojeni = r
+	stavMu.Unlock()
+	return r
+}
+
+func PortyPripojeni() string { stavMu.Lock(); defer stavMu.Unlock(); return portyPripojeni }
+
 // Pripoj otevře hlavní spojení (staré zavře).
 func Pripoj(adresa, h string) error {
-	k, err := Vytoc(adresa, h)
+	Krok("Zkouším SSH (port 22)…")
+	k, err := vytoc(adresa, h, false, true)
 	if err != nil {
 		return err
 	}
@@ -203,10 +243,10 @@ func Udaje() (string, string, bool) {
 
 // Vytoc: nové SSH spojení jako root (klíč programu KLIC_V1, heslo, klávesnice, SAT_KLIC jen pro zkoušky; i staré
 // algoritmy starých image).
-func Vytoc(adresa, h string) (*ssh.Client, error) { return vytoc(adresa, h, false) }
+func Vytoc(adresa, h string) (*ssh.Client, error) { return vytoc(adresa, h, false, false) }
 
 // vytoc: jenKlic = zkusit jen klíč programu (ověření po uložení klíče)
-func vytoc(adresa, h string, jenKlic bool) (*ssh.Client, error) {
+func vytoc(adresa, h string, jenKlic, kroky bool) (*ssh.Client, error) {
 	var auth []ssh.AuthMethod
 	var klice []ssh.Signer                    // v jedné metodě – knihovna každou metodu (publickey) zkusí jen jednou
 	if sg, err := klicPC(false); err == nil { // klíč uložený do přijímače z tohoto počítače – heslo pak není potřeba
@@ -244,14 +284,35 @@ func vytoc(adresa, h string, jenKlic bool) (*ssh.Client, error) {
 	if v := os.Getenv("SAT_SSH_CIL"); v != "" { // jen pro zkoušky: přijímač za tunelem (např. 127.0.0.1:2241)
 		cil = v
 	}
-	k, err := ssh.Dial("tcp", cil, cfg)
+	// PRIPOJ_LIMIT_V1 (1. 12. 2026, Zgemma H9 TWIN ATV 7.5.1 visela na „Připojuji…“): cfg.Timeout hlídá jen TCP,
+	// přihlášení (handshake) mohlo čekat donekonečna → celé přihlášení nejvýš 25 s
+	c, err := net.DialTimeout("tcp", cil, cfg.Timeout)
 	if err != nil {
+		Ladeni("ssh %s: %v", cil, err)
+		return nil, ErrBezSSH
+	}
+	c.SetDeadline(time.Now().Add(25 * time.Second))
+	if kroky {
+		Krok("SSH port 22 odpovídá, přihlašuji se jako root…")
+	}
+	sc, kan, poz, err := ssh.NewClientConn(c, cil, cfg)
+	if err != nil {
+		c.Close()
+		Ladeni("ssh %s: %v", cil, err)
 		if strings.Contains(err.Error(), "unable to authenticate") {
 			return nil, ErrHeslo
 		}
+		var ne net.Error
+		if errors.As(err, &ne) && ne.Timeout() {
+			return nil, ErrSSHVisi
+		}
 		return nil, ErrBezSSH
 	}
-	return k, nil
+	c.SetDeadline(time.Time{})
+	if kroky {
+		Krok("SSH OK – přihlášení se povedlo. Zjišťuji údaje o přijímači…")
+	}
+	return ssh.NewClient(sc, kan, poz), nil
 }
 
 // SFTP: vlastní SSH spojení jen pro soubory (jako terminál). Na hlavním spojení dropbear při otevření kanálu
@@ -428,39 +489,118 @@ type Nalez struct {
 
 var reTitulek = regexp.MustCompile(`(?is)<title>\s*([^<]*?)\s*(?:-\s*OpenWebif)?\s*</title>`)
 
-func Najdi() []Nalez {
-	ip := net.ParseIP(mojeIP()).To4()
-	if ip == nil {
-		return []Nalez{}
+// NAJDI_SITE_V1 (1. 12. 2026, uživatel: „přes putty box najde i přes webinterface ale e2studio ne“):
+// dřív jen /24 podle cesty k internetu (VPN, virtuální adaptér nebo PC bez internetu = špatná nebo žádná síť),
+// jen s otevřeným portem 22 a odpovědí webu do 1,5 s. Teď všechny místní sítě, stačí port 22 nebo 80,
+// web 4 s, zkusí i /web/about (API OpenWebif) a přesměrování na https.
+func mojeSite() [][]byte {
+	site := [][]byte{}
+	pridej := func(ip net.IP) {
+		v := ip.To4()
+		if v == nil || v.IsLoopback() || v.IsLinkLocalUnicast() || !v.IsPrivate() {
+			return
+		}
+		for _, x := range site {
+			if x[0] == v[0] && x[1] == v[1] && x[2] == v[2] {
+				return
+			}
+		}
+		site = append(site, []byte{v[0], v[1], v[2], v[3]})
 	}
+	pridej(net.ParseIP(mojeIP()))
+	if rozhr, err := net.Interfaces(); err == nil {
+		for _, ri := range rozhr {
+			if ri.Flags&net.FlagUp == 0 || ri.Flags&net.FlagLoopback != 0 || ri.Flags&net.FlagPointToPoint != 0 { // VPN tunely ne
+				continue
+			}
+			adr, _ := ri.Addrs()
+			for _, a := range adr {
+				if n, ok := a.(*net.IPNet); ok {
+					if j, _ := n.Mask.Size(); j < 16 || j > 30 { // /32 tunel, obří sítě
+						continue
+					}
+					pridej(n.IP)
+				}
+			}
+		}
+	}
+	if len(site) > 6 {
+		site = site[:6]
+	}
+	return site
+}
+
+var znackyWebu = [][]byte{[]byte("OpenWebif"), []byte("Enigma"), []byte("enigma2"), []byte("e2about"), []byte("Dreambox"), []byte("dreambox")}
+
+// jeWeb: odpovídá na adrese webové rozhraní přijímače? Vrátí i titulek stránky (model), je-li.
+func jeWeb(h *http.Client, a string) (bool, string) {
+	for _, u := range []string{"http://" + a + "/", "http://" + a + "/web/about"} {
+		r, err := h.Get(u)
+		if err != nil {
+			continue
+		}
+		b, _ := io.ReadAll(io.LimitReader(r.Body, 30000))
+		r.Body.Close()
+		if l := r.Header.Get("Location"); r.StatusCode/100 == 3 && strings.HasPrefix(l, "https://") { // web jen přes https
+			if r2, err := h.Get(l); err == nil {
+				b, _ = io.ReadAll(io.LimitReader(r2.Body, 30000))
+				r2.Body.Close()
+				r = r2
+			}
+		}
+		ok := strings.Contains(r.Header.Get("WWW-Authenticate"), "OpenWebif") || strings.Contains(r.Header.Get("WWW-Authenticate"), "Enigma")
+		for _, z := range znackyWebu {
+			ok = ok || bytes.Contains(b, z)
+		}
+		if !ok {
+			continue
+		}
+		if m := reTitulek.FindSubmatch(b); m != nil && r.StatusCode == 200 && !bytes.EqualFold(bytes.TrimSpace(m[1]), []byte("OpenWebif")) {
+			return true, string(m[1])
+		}
+		return true, ""
+	}
+	return false, ""
+}
+
+func otevreny(a, port string) bool {
+	c, err := net.DialTimeout("tcp", a+":"+port, 800*time.Millisecond)
+	if err != nil {
+		return false
+	}
+	c.Close()
+	return true
+}
+
+func Najdi() []Nalez {
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	nalez := []Nalez{}
-	lim := make(chan struct{}, 64)
-	h := &http.Client{Timeout: 1500 * time.Millisecond, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	for i := 1; i < 255; i++ {
-		a := fmt.Sprintf("%d.%d.%d.%d", ip[0], ip[1], ip[2], i)
-		wg.Add(1)
-		lim <- struct{}{}
-		go func() {
-			defer wg.Done()
-			defer func() { <-lim }()
-			c, err := net.DialTimeout("tcp", a+":22", 500*time.Millisecond)
-			if err != nil {
-				return
+	lim := make(chan struct{}, 200)
+	h := &http.Client{Timeout: 4 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, DisableKeepAlives: true}}
+	for _, ip := range mojeSite() {
+		for i := 1; i < 255; i++ {
+			a := fmt.Sprintf("%d.%d.%d.%d", ip[0], ip[1], ip[2], i)
+			if i == int(ip[3]) {
+				continue
 			}
-			c.Close()
-			r, err := h.Get("http://" + a + "/")
-			if err != nil {
-				return
-			}
-			defer r.Body.Close()
-			b, _ := io.ReadAll(io.LimitReader(r.Body, 20000))
-			if strings.Contains(r.Header.Get("WWW-Authenticate"), "OpenWebif") || bytes.Contains(b, []byte("OpenWebif")) || bytes.Contains(b, []byte("Enigma")) {
-				n := Nalez{IP: a}
-				if m := reTitulek.FindSubmatch(b); m != nil && r.StatusCode == 200 && !bytes.EqualFold(bytes.TrimSpace(m[1]), []byte("OpenWebif")) {
-					n.Nazev = string(m[1])
+			wg.Add(1)
+			lim <- struct{}{}
+			go func() {
+				defer wg.Done()
+				defer func() { <-lim }()
+				p := make(chan bool, 2) // 22 a 80 naráz
+				go func() { p <- otevreny(a, "22") }()
+				go func() { p <- otevreny(a, "80") }()
+				if !<-p && !<-p {
+					return
 				}
+				ok, titul := jeWeb(h, a)
+				if !ok {
+					return
+				}
+				n := Nalez{IP: a, Nazev: titul}
 				if n.Nazev == "" {
 					sit := mdnsJmeno(a)
 					if n.Nazev = znamyNazev(a, sit); n.Nazev == "" {
@@ -470,13 +610,18 @@ func Najdi() []Nalez {
 				mu.Lock()
 				nalez = append(nalez, n)
 				mu.Unlock()
-			}
-		}()
+			}()
+		}
 	}
 	wg.Wait()
 	sort.Slice(nalez, func(i, j int) bool {
 		x, y := net.ParseIP(nalez[i].IP).To4(), net.ParseIP(nalez[j].IP).To4()
-		return x[3] < y[3]
+		for k := 0; k < 4; k++ {
+			if x[k] != y[k] {
+				return x[k] < y[k]
+			}
+		}
+		return false
 	})
 	return nalez
 }

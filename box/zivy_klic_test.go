@@ -32,7 +32,7 @@ func TestZivyKlic(t *testing.T) {
 	if !KlicVPrijimaci() {
 		t.Fatal("po uložení klíč v přijímači není")
 	}
-	k, err := vytoc(ip, "", true)
+	k, err := vytoc(ip, "", true, false)
 	if err != nil {
 		t.Fatal("přihlášení jen klíčem:", err)
 	}
@@ -50,7 +50,7 @@ func TestZivyKlic(t *testing.T) {
 	if KlicVPrijimaci() {
 		t.Fatal("po odebrání klíč v přijímači zůstal")
 	}
-	if k, err := vytoc(ip, "", true); err == nil && !bezHesla {
+	if k, err := vytoc(ip, "", true, false); err == nil && !bezHesla {
 		k.Close()
 		t.Fatal("po odebrání se pořád jde přihlásit klíčem")
 	}

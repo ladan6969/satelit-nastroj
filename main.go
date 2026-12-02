@@ -46,14 +46,31 @@ func otevriProhlizec(u string) {
 func pripojeno(w http.ResponseWriter, h web.H) {
 	editor.Reset()
 	balicky.Reset()
-	i, err := info()
-	if err != nil {
-		h.Chyba(w, err)
-		return
+	// PRIPOJ_LIMIT_V1: zjištění údajů nejvýš 60 s (visící disk / síťová složka by jinak nechala okno na „Připojuji…“)
+	type vysl struct {
+		i   map[string]any
+		err error
 	}
-	i["obraz"] = box.ZjistiObraz()   // OBRAZ_V1: profil image hned při připojení
-	i["klic"] = box.KlicVPrijimaci() // KLIC_V1: false → okno nabídne uložení klíče
-	h.JSN(w, i)
+	ch := make(chan vysl, 1)
+	go func() {
+		i, err := info()
+		if err == nil {
+			i["obraz"] = box.ZjistiObraz()   // OBRAZ_V1: profil image hned při připojení
+			i["klic"] = box.KlicVPrijimaci() // KLIC_V1: false → okno nabídne uložení klíče
+		}
+		ch <- vysl{i, err}
+	}()
+	select {
+	case v := <-ch:
+		if v.err != nil {
+			h.Chyba(w, v.err)
+			return
+		}
+		h.JSN(w, v.i)
+	case <-time.After(60 * time.Second):
+		box.Odpoj()
+		h.Chyba(w, errors.New("Přihlášení se povedlo, ale přijímač neodpověděl na zjištění údajů ani za minutu (často visí disk nebo připojená síťová složka). Restartuj přijímač a zkus to znovu."))
+	}
 }
 
 func main() {
@@ -135,22 +152,35 @@ func main() {
 			return
 		}
 		terminal.Zavri()
+		box.Krok("Zjišťuji, co přijímač nabízí (SSH, telnet, FTP, web)…") // KROKY_PRIPOJENI_V1
+		porty := box.Porty(ip.String())
 		if err := box.Pripoj(ip.String(), q.Heslo); err != nil {
+			if errors.Is(err, box.ErrHeslo) {
+				box.Krok("SSH odpovídá, ale heslo nesedí – zkouším telnet…")
+			} else {
+				box.Krok("SSH nejde – zkouším telnet…")
+			}
 			// čerstvý image: root nemá heslo a SSH bez hesla nepustí – nabídnout nastavení přes telnet, ale jen když telnet
 			// opravdu pustí roota bez hesla (jinak je heslo jen špatně zadané)
 			if (errors.Is(err, box.ErrHeslo) || errors.Is(err, box.ErrBezSSH)) && box.TelnetBezHesla(ip.String()) {
-				jsn(w, map[string]any{"chyba": "Root v přijímači zatím nemá heslo (nově nahraný image) a SSH bez hesla nepustí. Nastav heslo níže – program ho nastaví přes telnet a připojí se.", "telnet": true})
+				jsn(w, map[string]any{"porty": porty, "chyba": "Root v přijímači zatím nemá heslo (nově nahraný image) a SSH bez hesla nepustí. Nastav heslo níže – program ho nastaví přes telnet a připojí se.", "telnet": true})
 				return
 			}
 			if errors.Is(err, box.ErrHeslo) { // HESLO_NAVOD_V1: s návodem, jak heslo nastavit ovladačem
-				jsn(w, map[string]any{"chyba": "Přijímač odmítl heslo – je zadané špatně. Zadej heslo uživatele root, nebo když ho nikdo nezná, nastav nové ovladačem podle návodu níže.", "heslo": true, "navod": box.Navod(box.ObrazZWebu(ip.String()))})
+				jsn(w, map[string]any{"porty": porty, "chyba": "Přijímač odmítl heslo – je zadané špatně. Zadej heslo uživatele root, nebo když ho nikdo nezná, nastav nové ovladačem podle návodu níže.", "heslo": true, "navod": box.Navod(box.ObrazZWebu(ip.String()))})
 				return
 			}
-			h.Chyba(w, err)
+			jsn(w, map[string]any{"porty": porty, "chyba": err.Error()})
 			return
 		}
 		go box.ZapamatujNazev(ip.String()) // NAJDI_NAZEV_V1: název modelu pro příští hledání
+		box.Krok("SSH OK – přihlášení se povedlo. Zjišťuji údaje o přijímači…")
 		pripojeno(w, h)
+	})
+	m.HandleFunc("/pripojit-stav", func(w http.ResponseWriter, r *http.Request) { // KROKY_PRIPOJENI_V1
+		if smi(w, r) {
+			jsn(w, map[string]any{"krok": box.KrokPripojeni(), "porty": box.PortyPripojeni()})
+		}
 	})
 	m.HandleFunc("/pomocnik", func(w http.ResponseWriter, r *http.Request) {
 		if !smi(w, r) {
