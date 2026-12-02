@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -36,8 +37,9 @@ func TestZjistiAStahni(t *testing.T) {
 		w.Write(data)
 	}))
 	defer srv.Close()
-	puv, puvK := URL, http.DefaultTransport
-	defer func() { URL, http.DefaultTransport = puv, puvK; nalezeno = nil }()
+	puv, puvK, puvZ := URL, http.DefaultTransport, Zaloha
+	defer func() { URL, http.DefaultTransport, Zaloha = puv, puvK, puvZ; nalezeno = nil }()
+	Zaloha = ""
 	http.DefaultTransport = srv.Client().Transport
 	URL = srv.URL + "/version.json"
 
@@ -84,8 +86,9 @@ func TestStahniAktualni(t *testing.T) {
 		w.Write(data)
 	}))
 	defer srv.Close()
-	puv, puvK := URL, http.DefaultTransport
-	defer func() { URL, http.DefaultTransport = puv, puvK; nalezeno = nil }()
+	puv, puvK, puvZ := URL, http.DefaultTransport, Zaloha
+	defer func() { URL, http.DefaultTransport, Zaloha = puv, puvK, puvZ; nalezeno = nil }()
+	Zaloha = ""
 	http.DefaultTransport = srv.Client().Transport
 	URL = srv.URL + "/version.json"
 	i, err := Zjisti("0.10.0", "test")
@@ -102,5 +105,47 @@ func TestStahniAktualni(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(cil); string(b) != string(novy) {
 		t.Fatal("stažena špatná verze")
+	}
+}
+
+// AKT_GITHUB_V1: GitHub neodpovídá nebo nejde stáhnout → nabídka i program z ladan.cz
+func TestZaloha(t *testing.T) {
+	data := []byte("nový program ze zálohy")
+	s := sha256.Sum256(data)
+	soucet := hex.EncodeToString(s[:])
+	var srv *httptest.Server
+	srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/gh/version.json":
+			fmt.Fprintf(w, `{"verze":"0.5.0","url":"%s/gh/e2studio.exe","sha256":"%s"}`, srv.URL, soucet)
+		case "/ladan/version.json":
+			fmt.Fprintf(w, `{"verze":"0.5.0","url":"%s/ladan/e2studio.exe","sha256":"%s"}`, srv.URL, soucet)
+		case "/ladan/e2studio.exe":
+			w.Write(data)
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	puv, puvK, puvZ := URL, http.DefaultTransport, Zaloha
+	defer func() { URL, http.DefaultTransport, Zaloha = puv, puvK, puvZ; nalezeno = nil }()
+	http.DefaultTransport = srv.Client().Transport
+	// nabídka na GitHubu chybí → ladan.cz
+	URL, Zaloha = srv.URL+"/nic/version.json", srv.URL+"/ladan/version.json"
+	if i, err := Zjisti("0.4.0", "test"); err != nil || i == nil || !strings.Contains(i.URL, "/ladan/") {
+		t.Fatal(i, err)
+	}
+	// nabídka z GitHubu, ale program tam nejde stáhnout → stáhne se z ladan.cz
+	URL = srv.URL + "/gh/version.json"
+	i, err := Zjisti("0.4.0", "test")
+	if err != nil || i == nil || !strings.Contains(i.URL, "/gh/") {
+		t.Fatal(i, err)
+	}
+	cil := filepath.Join(t.TempDir(), "e2studio.exe.nova")
+	if err := stahniAktualni(i, cil, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(cil); string(b) != string(data) {
+		t.Fatal("obsah")
 	}
 }

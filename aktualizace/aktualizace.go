@@ -1,4 +1,4 @@
-// Package aktualizace: program se sám aktualizuje podle version.json na ladan.cz (jako MojeTV plugin).
+// Package aktualizace: program se sám aktualizuje podle version.json z GitHub Releases, záložně z ladan.cz (jako MojeTV plugin).
 // Nová verze se stáhne vedle programu, ověří se SHA256, běžící .exe se přejmenuje na .stara (Windows to u běžícího
 // programu dovolí), nová verze se dá na jeho místo a spustí; stará se smaže při dalším startu.
 package aktualizace
@@ -21,8 +21,15 @@ import (
 	"time"
 )
 
+// AKT_GITHUB_V1 (2. 12. 2026, uživatel: „aktualizace z githubu“): nabídka i program z GitHub Releases
+// (releases/latest/download – bez limitu GitHub API), ladan.cz jako záloha, když GitHub nejde. Verze do 0.15.25 znají
+// jen ladan.cz, proto se vydává na obě místa (nahrat_e2studio.sh).
+
 // URL nabídky nové verze; prázdná = aktualizace vypnutá.
-var URL = "https://ladan.cz/e2studio/version.json"
+var URL = "https://github.com/ladan6969/satelit-nastroj/releases/latest/download/version.json"
+
+// Zaloha: nabídka na ladan.cz, když GitHub nejde (prázdná = bez zálohy)
+var Zaloha = "https://ladan.cz/e2studio/version.json"
 
 type Info struct {
 	Verze    string `json:"verze"`
@@ -57,7 +64,7 @@ func Novejsi(a, b string) bool {
 	return false
 }
 
-// Zjisti stáhne version.json; vrátí nabídku, jen když je novější než verze programu.
+// Zjisti stáhne version.json (GitHub, při chybě ladan.cz); vrátí nabídku, jen když je novější než verze programu.
 func Zjisti(verze, ua string) (*Info, error) {
 	mu.Lock()
 	mojeVerze = verze
@@ -65,7 +72,15 @@ func Zjisti(verze, ua string) (*Info, error) {
 	if URL == "" {
 		return nil, nil
 	}
-	q, _ := http.NewRequest("GET", URL, nil)
+	i, err := zjistiZ(URL, verze, ua)
+	if err != nil && Zaloha != "" {
+		i, err = zjistiZ(Zaloha, verze, ua)
+	}
+	return i, err
+}
+
+func zjistiZ(u, verze, ua string) (*Info, error) {
+	q, _ := http.NewRequest("GET", u, nil)
 	q.Header.Set("User-Agent", ua)
 	r, err := (&http.Client{Timeout: 15 * time.Second}).Do(q)
 	if err != nil {
@@ -149,7 +164,18 @@ func stahniAktualni(i *Info, cil, ua string) error {
 			i = c
 		}
 		err := Stahni(i, cil, ua)
-		if err == nil || pokus >= 1 || !strings.Contains(err.Error(), "kontrolním součtem") {
+		if err == nil {
+			return nil
+		}
+		// GitHub nejde stáhnout → stejná verze z ladan.cz (AKT_GITHUB_V1)
+		if Zaloha != "" && !strings.Contains(err.Error(), "kontrolním součtem") {
+			if c, e := zjistiZ(Zaloha, v, ua); e == nil && c != nil && c.URL != i.URL {
+				if Stahni(c, cil, ua) == nil {
+					return nil
+				}
+			}
+		}
+		if pokus >= 1 || !strings.Contains(err.Error(), "kontrolním součtem") {
 			return err
 		}
 		time.Sleep(3 * time.Second)

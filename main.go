@@ -79,7 +79,7 @@ func main() {
 		picony.NastavZdroj(u)
 	}
 	if u, ok := os.LookupEnv("SAT_AKTUALIZACE"); ok { // jen pro zkoušky; prázdná = vypnuto
-		aktualizace.URL = u
+		aktualizace.URL, aktualizace.Zaloha = u, ""
 	}
 	aktualizace.Uklid()
 	image.UklidStare()
