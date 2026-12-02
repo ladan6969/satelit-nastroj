@@ -75,6 +75,8 @@ nav #navrst #odp2{flex-basis:100%}nav #navrst button:hover{background:#24375a;co
 .obsah{padding:30px 30px}
 .k{border:1px solid #d8dfe8;border-radius:12px;padding:20px 22px;box-shadow:0 1px 3px rgba(16,24,40,.06)}
 .k h2{font-size:1.12rem;color:#0f1b2c;margin-bottom:12px}
+/* SBALENI_ARCHIV_V1: rozklikávací sekce */
+details.rozb>summary{cursor:pointer;list-style:none;display:flex;align-items:baseline;gap:6px 12px;flex-wrap:wrap}details.rozb>summary::-webkit-details-marker{display:none}details.rozb>summary h2{margin:0}details.rozb>summary h2:before{content:"▸";display:inline-block;width:1.1em;color:#1763b8}details.rozb[open]>summary h2:before{content:"▾"}details.rozb>summary #acs{font-size:.9rem}details.rozb[open]>summary{margin-bottom:12px}details.rozb>summary:hover h2{color:#1763b8}
 small,.s{color:#4f5d70}label.p{color:#3f4c5e;font-weight:500}
 input[type=text],input[type=password],select,.txt{border-color:#b9c5d4;transition:border-color .15s,box-shadow .15s}
 input[type=text]:focus,input[type=password]:focus,select:focus,.txt:focus{outline:0;border-color:#2f7de1;box-shadow:0 0 0 3px rgba(47,125,225,.18)}
@@ -231,7 +233,7 @@ button.d{background:#fff;color:#1557b0;border:1px solid #b7cbe6}button.d:hover:n
 <section class="k"><h2>Softcamy</h2><div id="bsi" class="s">Načítám…</div>
 <div class="bar2" style="margin-top:10px"><select id="bsc" style="flex:1;min-width:200px"></select><button class="d" id="bsa" type="button">Přepnout na vybraný</button><button class="d" id="bsr" type="button">Restartovat softcam</button></div>
 <div class="bar2" style="margin-top:10px"><button class="d" id="bsf" type="button" hidden>Nainstalovat softcam feed</button><span class="s" id="bsfs" style="font-size:.85rem"></span></div></section>
-<section class="k"><h2>Archiv CZSK</h2><div id="acs" class="s">Načítám…</div>
+<section class="k"><details class="rozb" id="acd"><summary><h2>Archiv CZSK</h2><span id="acs" class="s">Načítám…</span></summary>
 <label class="v" style="margin-top:8px"><input type="checkbox" id="aca"><span><b>Archiv CZSK</b> <small id="aca2"></small><br><small>Plugin pro CZ/SK video archivy (github.com/archivczsk). Další aktualizace si pak hlídá sám.</small></span></label>
 <label class="v"><input type="checkbox" id="acsv"><span><b>ServiceApp + exteplayer3</b> <small id="acsv2"></small><br><small>Doporučeno – jiný přehrávač (exteplayer3/gstplayer) pro streamy, které vestavěný nepřehraje.</small></span></label>
 <label class="v"><input type="checkbox" id="acsu"><span><b>SubsSupport</b> <small id="acsu2"></small><br><small>Doporučeno – titulky ve filmech.</small></span></label>
@@ -239,7 +241,7 @@ button.d{background:#fff;color:#1557b0;border:1px solid #b7cbe6}button.d:hover:n
 <label class="v"><input type="checkbox" id="accu"><span><b>curl</b> <small id="accu2"></small><br><small>Jen pro ruční instalaci z návodu, program ho nepotřebuje.</small></span></label>
 <label class="v"><input type="checkbox" id="acr" checked><span>Po instalaci restartovat GUI</span></label>
 <div class="rad"><button id="acb" type="button">Nainstalovat vybrané</button></div>
-<div id="apr" hidden style="margin-top:10px"><div id="apk"></div><div class="bar"><i id="apc"></i></div><ul id="apl" class="s" style="font-size:.85rem;max-height:220px;overflow:auto"></ul><div id="apv"></div></div></section>
+<div id="apr" hidden style="margin-top:10px"><div id="apk"></div><div class="bar"><i id="apc"></i></div><ul id="apl" class="s" style="font-size:.85rem;max-height:220px;overflow:auto"></ul><div id="apv"></div></div></details></section>
 <section class="k"><h2>Pluginy a balíčky z feedu</h2>
 <div class="bar2"><input type="text" id="bq" placeholder="Hledat (např. epg, oscam, iptv)" style="flex:2;min-width:200px" autocomplete="off"><select id="bd" style="flex:1;min-width:150px"><option value="pluginy">Pluginy</option><option value="softcamy">Softcamy</option><option value="nainstalovane">Nainstalované</option><option value="vse">Vše</option></select><select id="bk" style="flex:1;min-width:170px" title="Kategorie pluginů"><option value="">Všechny kategorie</option></select></div>
 <div class="bar2" style="margin-top:8px"><button class="d" id="bu" type="button">Načíst feed znovu (opkg update)</button><button class="d" id="bg" type="button">Restartovat GUI</button><span id="bn" class="s" style="font-size:.85rem"></span></div>
@@ -263,6 +265,19 @@ button.d{background:#fff;color:#1557b0;border:1px solid #b7cbe6}button.d:hover:n
 <div class="rad"><button id="eedu" type="button">Uložit</button><button class="d" id="eedv" type="button">Vrátit původní</button><button class="d" id="eeds" type="button">Smazat soubor</button><span id="eedz"></span></div>
 <p class="s" style="font-size:.85rem;margin:6px 0 0">Před první změnou se původní soubor uloží jako .pred-e2studio. Změny se projeví po restartu softcamu.</p></div>
 <pre id="elogt" hidden class="txt" style="white-space:pre-wrap;overflow:auto;max-height:60vh"></pre></section>
+<section class="k" id="pvk"><h2>Převod mezi emulátory</h2>
+<p class="s" style="margin:0 0 6px;font-size:.9rem">Převede spojení na servery a uživatele mezi CCcam.cfg (C:, N:, L:, R:, F:), oscam/ncam.server, oscam/ncam.user a newcamd.list (mgcamd) – oběma směry. Formát zdroje se pozná sám.</p>
+<div class="bar2"><select id="pvs" style="flex:1;min-width:220px"><option value="">Načíst soubor z přijímače…</option></select><input type="file" id="pvf" hidden accept=".cfg,.server,.user,.list,.conf,.txt"><button class="d" id="pvfb" type="button">Načíst z počítače…</button></div>
+<textarea id="pvz" spellcheck="false" class="txt" style="min-height:180px" placeholder="Sem vlož řádky, např.&#10;C: server.cz 12000 jmeno heslo&#10;N: server.cz 15000 jmeno heslo 01 02 03 04 05 06 07 08 09 10 11 12 13 14&#10;nebo celé [reader] sekce z oscam.server" data-nepreklad></textarea>
+<div class="bar2" style="margin-top:10px"><label class="s" for="pvd" style="font-size:.88rem">Převést na</label><select id="pvd" style="width:auto;min-width:150px"><option>oscam.server</option><option>ncam.server</option><option>oscam.user</option><option>ncam.user</option><option>CCcam.cfg</option><option>newcamd.list</option></select>
+<label class="s" for="pvc" style="font-size:.88rem">do složky</label><select id="pvc" style="width:auto;flex:1;min-width:200px"></select></div>
+<div class="bar2" style="margin-top:8px"><label class="v" style="margin:0"><input type="checkbox" id="pvp" checked> Přidat k tomu, co v souboru už je (bez duplicit)</label></div>
+<div class="bar2" style="margin-top:8px;font-size:.88rem"><label class="s" for="pvg">Skupina (group)</label><input type="text" id="pvg" value="1" style="width:56px" inputmode="numeric"><label class="s" for="pvn">Odpojit po nečinnosti (s, 0 = ne)</label><input type="text" id="pvn" value="0" style="width:64px" inputmode="numeric"><label class="s" for="pvv">Verze CCcam</label><select id="pvv" style="width:auto"><option>2.3.2</option><option>2.3.0</option><option>2.2.1</option><option>2.1.4</option><option>2.0.11</option></select><label class="v" style="margin:0"><input type="checkbox" id="pvka" checked> CCcam keepalive</label></div>
+<div class="rad"><button id="pvb" type="button">Převést</button><span id="pvi"></span></div>
+<ul id="pvw" class="s" style="font-size:.85rem;margin:6px 0 0"></ul>
+<div id="pvow" hidden><b id="pvon"></b><textarea id="pvo" spellcheck="false" class="txt" style="min-height:260px" data-nepreklad></textarea>
+<div class="rad"><button id="pvu" type="button">Uložit do přijímače</button><button class="d" id="pvpc" type="button">Uložit do počítače</button><button class="d" id="pvr" type="button">Restartovat softcam</button><span id="pvuz"></span></div>
+<p class="s" style="font-size:.85rem;margin:6px 0 0">Výsledek můžeš před uložením upravit. Před první změnou se původní soubor uloží jako .pred-e2studio (tlačítko Vrátit původní v Nastavení emulátorů). Změny se projeví po restartu softcamu.</p></div></section>
 <section class="k"><h2>Jména kanálů pro OSCam (oscam.srvid)</h2><p class="s" style="margin:0 0 6px;font-size:.9rem">Aktuální jména kanálů z ladan.cz do oscam.srvid (a do oscam.srvid2, když ho OSCam používá), aby OSCam v logu a ve webovém rozhraní ukazoval názvy místo čísel. Současný soubor se zazálohuje a přepíše, OSCam se restartuje a obraz na chvíli vypadne.</p>
 <p id="srs" class="s" style="margin:0"></p>
 <div id="srv"><label class="p" for="osd">Složka OSCamu</label><select id="osd"></select></div>

@@ -211,6 +211,18 @@ func Pridej(m *http.ServeMux, h web.H) {
 		t, err := ObnovEmu(data, r.URL.Query().Get("cil"))
 		vysl(w, t, err)
 	})
+	m.HandleFunc("/emu/prevod", func(w http.ResponseWriter, r *http.Request) {
+		var q PrevodDotaz
+		if !post(w, r, &q, 4<<20) {
+			return
+		}
+		v, err := Preved(q)
+		if err != nil {
+			h.Chyba(w, err)
+			return
+		}
+		h.JSN(w, v)
+	})
 	m.HandleFunc("/emu/smazat", func(w http.ResponseWriter, r *http.Request) {
 		var q struct{ Cesta string }
 		if post(w, r, &q, 4096) {

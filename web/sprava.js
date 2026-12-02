@@ -309,9 +309,9 @@
   var EMU = [], EC = null;
   function eNacti() {
     get('/emu/seznam', {}, function (d) {
-      var s = $('eds2'); s.innerHTML = ''; eCile([]);
+      var s = $('eds2'); s.innerHTML = ''; eCile([]); pvNaplni([]);
       if (!d || d.chyba) { $('esb').textContent = (d && d.chyba) || 'Program neodpovídá.'; return }
-      EMU = d; if (!d.length) { $('esb').textContent = 'Konfigurace OSCamu ani NCamu se v přijímači nenašla.'; return }
+      EMU = d; pvNaplni(d); if (!d.length) { $('esb').textContent = 'Konfigurace OSCamu ani NCamu se v přijímači nenašla.'; return }
       d.forEach(function (x, i) { var o = el('option', '', x.cesta + (x.bezi ? ' (běží)' : '')); o.value = i; s.appendChild(o) });
       eCile(d);
       eSoubory()
@@ -359,6 +359,61 @@
     }).catch(function () { b.disabled = false; hlaska(z, null) })
   };
   $('eeds').onclick = function () { if (!EC || !confirm('Smazat ' + EC + ' z přijímače? Obsah zůstane v záloze .pred-e2studio.')) return; post('/emu/smazat', { Cesta: EC }, function (d) { hlaska($('eedz'), d); if (d && !d.chyba) { $('eedt').value = ''; eNacti() } }) };
+  // ── PREVOD_EMU_V1: převod mezi emulátory (CCcam.cfg, oscam/ncam.server/.user, newcamd.list) ──
+  var PV = null; // {cesta, text} posledního převodu
+  function pvNaplni(d) {
+    var s = $('pvs'), c = $('pvc'); s.length = 1; c.innerHTML = '';
+    (d || []).forEach(function (x) {
+      x.soubory.forEach(function (f) { if (/^(oscam|ncam)\.(server|user)$|^CCcam\.cfg$|^newcamd\.list$/i.test(f)) { var o = el('option', '', x.cesta + '/' + f); o.value = x.cesta + '/' + f; s.appendChild(o) } });
+      var o = el('option', '', x.cesta + (x.bezi ? ' (běží)' : '')); o.value = x.cesta; c.appendChild(o)
+    });
+    var o0 = el('option', '', 'jen převést, neukládat do přijímače'); o0.value = ''; c.appendChild(o0);
+    pvVychoziSlozka()
+  }
+  function pvVychoziSlozka() {
+    var f = $('pvd').value, c = $('pvc');
+    for (var i = 0; i < EMU.length; i++) if (EMU[i].soubory.indexOf(f) >= 0) { c.value = EMU[i].cesta; return }
+    var cc = f == 'CCcam.cfg' ? /^\/etc$|CCcam/i : f == 'newcamd.list' ? /keys/i : /ncam/i.test(f) ? /ncam/i : /oscam|tuxbox/i;
+    for (i = 0; i < EMU.length; i++) if (cc.test(EMU[i].cesta)) { c.value = EMU[i].cesta; return }
+  }
+  function pvZrus() { PV = null; $('pvow').hidden = true; $('pvi').textContent = ''; $('pvw').innerHTML = '' }
+  $('pvd').onchange = function () { pvVychoziSlozka(); pvZrus() };
+  $('pvc').onchange = $('pvp').onchange = pvZrus;
+  $('pvs').onchange = function () {
+    var c = this.value; if (!c) return;
+    get('/emu/cti', { cesta: c }, function (d) { if (!d || d.chyba) return hlaska($('pvi'), d); $('pvz').value = d.text; pvZrus() })
+  };
+  $('pvfb').onclick = function () { $('pvf').value = ''; $('pvf').click() };
+  $('pvf').onchange = function () {
+    var f = this.files[0]; if (!f) return; if (f.size > 2e6) return hlaska($('pvi'), { chyba: 'Soubor je moc velký.' });
+    var r = new FileReader(); r.onload = function () { $('pvz').value = r.result; pvZrus() }; r.readAsText(f)
+  };
+  $('pvb').onclick = function () {
+    var f = $('pvd').value, sl = $('pvc').value, cil = sl && $('pvp').checked ? sl + '/' + f : '';
+    if (!$('pvz').value.trim()) return hlaska($('pvi'), { chyba: 'Vlož nebo načti, co se má převést.' });
+    $('pvi').className = 's'; $('pvi').textContent = 'Převádím…'; $('pvw').innerHTML = '';
+    post('/emu/prevod', { Text: $('pvz').value, Do: f, Cil: cil, Slozka: sl, Skupina: +$('pvg').value || 1, Neaktivita: +$('pvn').value || 0, Verze: $('pvv').value, Keepalive: $('pvka').checked }, function (d) {
+      if (!d || d.chyba) return hlaska($('pvi'), d);
+      var zdr = { oscam: 'oscam/ncam', 'CCcam.cfg': 'CCcam.cfg', 'newcamd.list': 'newcamd.list' }[d.zdroj] || '?';
+      $('pvi').className = d.nove ? 'ok' : 'err';
+      $('pvi').textContent = 'Zdroj: ' + zdr + ' – ' + d.ctecky + ' spojení, ' + d.ucty + ' uživatelů. Nových položek: ' + d.nove + (cil && d.existuje ? ' (přidány k ' + cil + ')' : '') + '.';
+      (d.varovani || []).forEach(function (v) { var li = el('li', '', v); li.style.whiteSpace = 'pre-line'; $('pvw').appendChild(li) });
+      PV = { cesta: sl ? sl + '/' + f : '', jmeno: f };
+      $('pvon').textContent = sl ? sl + '/' + f + (cil && d.existuje ? ' (celý soubor i s původním obsahem)' : (sl && !$('pvp').checked ? ' – přepíše celý soubor!' : '')) : f;
+      $('pvo').value = d.text; $('pvow').hidden = false; if (cil && d.existuje) $('pvo').scrollTop = $('pvo').scrollHeight; $('pvu').disabled = !sl || !d.nove && !!cil; $('pvuz').textContent = ''
+    })
+  };
+  $('pvu').onclick = function () {
+    if (!PV || !PV.cesta) return;
+    if (!confirm('Uložit do ' + PV.cesta + '?' + ($('pvp').checked ? '' : ' Soubor se celý přepíše.') + ' Původní se zazálohuje jako .pred-e2studio.')) return;
+    $('pvuz').className = 's'; $('pvuz').textContent = 'Ukládám…';
+    post('/emu/ulozit', { Cesta: PV.cesta, Obsah: $('pvo').value }, function (d) { hlaska($('pvuz'), d); if (d && !d.chyba) { $('pvu').disabled = true; eNacti() } })
+  };
+  $('pvpc').onclick = function () {
+    if (!PV) return; var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([$('pvo').value], { type: 'text/plain' })); a.download = PV.jmeno;
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove() }, 2000); $('pvuz').className = 'ok'; $('pvuz').textContent = 'Uloženo do stažených souborů: ' + PV.jmeno
+  };
+  $('pvr').onclick = function () { $('esrs').click(); $('esrs').scrollIntoView({ behavior: 'smooth', block: 'nearest' }) };
   // ── uvolnění vnitřní paměti: pluginy a picony na disk/USB s odkazem (presun/) ──
   var PM = null, pmTm = null;
   function mb(kb) { return kb >= 1048576 ? (kb / 1048576).toFixed(1).replace('.', ',') + ' GB' : Math.round(kb / 1024) + ' MB' }

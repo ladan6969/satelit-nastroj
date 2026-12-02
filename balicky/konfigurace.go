@@ -28,7 +28,7 @@ done
 for f in /etc/init.d/softcam.* /etc/init.d/cardserver.*; do [ -f "$f" ] || continue; case "$f" in *.None) continue;; esac
  d=$(tr ' \t' '\n\n' < "$f" | grep -A1 -E '^(-c|--config-dir)$' | grep -vE '^(-c|--config-dir|--)$' | head -n 1); case "$d" in /*) echo "N $d";; esac
 done
-for f in $(find /etc/tuxbox /etc /usr/keys /var/keys /var/tuxbox -maxdepth 3 \( -name oscam.conf -o -name ncam.conf -o -name CCcam.cfg \) 2>/dev/null | head -n 20); do echo "N $(dirname $f)"; done
+for f in $(find /etc/tuxbox /etc /usr/keys /var/keys /var/tuxbox -maxdepth 3 \( -name oscam.conf -o -name ncam.conf -o -name CCcam.cfg -o -name newcamd.list \) 2>/dev/null | head -n 20); do echo "N $(dirname $f)"; done
 true`
 
 var reSoubor = regexp.MustCompile(`^[A-Za-z0-9._+-]{1,80}$`)

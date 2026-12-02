@@ -1,0 +1,17 @@
+{
+"Port pro kamarády jsem nezkontroloval – přijímač neodpovídá.": "Port pre kamarátov som neskontroloval – prijímač neodpovedá.",
+"V cílové složce není ": "V cieľovom priečinku nie je ",
+" – port pro kamarády nemůžu zkontrolovat. ": " – port pre kamarátov nemôžem skontrolovať. ",
+" musí mít v ": " musí mať v ",
+" nemá zapnutý CCcam server – kamarádi se nepřipojí. Doplň do ": " nemá zapnutý CCcam server – kamaráti sa nepripoja. Doplň do ",
+" poslouchá pro CCcam na portu ": " počúva pre CCcam na porte ",
+", ale CCcam měl port ": ", ale CCcam mal port ",
+" – kamarádi by si museli port změnit. Jinak nastav v ": " – kamaráti by si museli port zmeniť. Inak nastav v ",
+"Na portu ": "Na porte ",
+" teď v přijímači nic neposlouchá – po restartu softcamu by měl ": " teraz v prijímači nič nepočúva – po reštarte softcamu by mal ",
+" v přijímači drží ": " v prijímači drží ",
+" – dokud poběží, ": " – kým pobeží, ",
+" ho nedostane. Vypni ho (Pluginy a softcamy) nebo zvol jiný port.": " ho nedostane. Vypni ho (Pluginy a softcamy) alebo zvoľ iný port.",
+"✓ Port pro kamarády je v pořádku: ": "✓ Port pre kamarátov je v poriadku: ",
+" přijímá CCcam na portu ": " prijíma CCcam na porte "
+}
