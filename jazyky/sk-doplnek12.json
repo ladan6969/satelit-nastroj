@@ -1,0 +1,13 @@
+{
+ "Obnova emulátorů ze zálohy v počítači nebo na disku přijímače. Umí: zálohu z E2 Studia (softcam-….zip), zálohu nastavení přijímače (Backup Manager, AutoBackup: enigma2settingsbackup.tar.gz, .tar, .tgz), zálohu celého image (.zip s rootfs.tar.bz2, do 2 GB), RAR a obyčejný ZIP se soubory OSCamu/CCcamu. Vezme z ní jen nastavení, programy a balíky emulátorů – po načtení vybereš, co obnovit. Neumí .7z, .tar.xz a image UBI (rootfs.ubi, .nfi).": "Obnova emulátorov zo zálohy v počítači alebo na disku prijímača. Vie: zálohu z E2 Studia (softcam-….zip), zálohu nastavení prijímača (Backup Manager, AutoBackup: enigma2settingsbackup.tar.gz, .tar, .tgz), zálohu celého image (.zip s rootfs.tar.bz2, do 2 GB), RAR a obyčajný ZIP so súbormi OSCamu/CCcamu. Zoberie z nej len nastavenia, programy a balíky emulátorov – po načítaní vyberieš, čo obnoviť. Nevie .7z, .tar.xz a image UBI (rootfs.ubi, .nfi).",
+ "Zaškrtni emulátory nebo jednotlivé soubory, které chceš obnovit.": "Zaškrtni emulátory alebo jednotlivé súbory, ktoré chceš obnoviť.",
+ "Balík": "Balík",
+ "1 soubor nastavení": "1 súbor nastavení",
+ " soubory nastavení": " súbory nastavení",
+ "Společné (klíče, jména kanálů)": "Spoločné (kľúče, mená kanálov)",
+ "Nastavení (": "Nastavenia (",
+ ") – rozbal a vyber jednotlivé soubory": ") – rozbaľ a vyber jednotlivé súbory",
+ "společné": "spoločné",
+ " souborů nastavení do ": " súborov nastavení do ",
+ " programů / skriptů / balíků": " programov / skriptov / balíkov"
+}

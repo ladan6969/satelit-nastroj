@@ -211,6 +211,62 @@ func Pridej(m *http.ServeMux, h web.H) {
 		t, err := ObnovEmu(data, r.URL.Query().Get("cil"))
 		vysl(w, t, err)
 	})
+	// ZALOHA_ARCHIVY_V1: záloha ZIP/RAR/TAR/TAR.GZ z počítače nebo z disku přijímače → náhled → obnova vybraného
+	m.HandleFunc("/emu/zaloha/nacti", func(w http.ResponseWriter, r *http.Request) {
+		if !h.Smi(w, r) || r.Method != "POST" {
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, maxArchivEmu+(1<<20))
+		f, hl, err := r.FormFile("soubor") // velký soubor (záloha image) si net/http odloží do dočasného souboru
+		if err != nil {
+			h.JSN(w, map[string]any{"chyba": "Soubor se nenahrál (max. 2 GB)."})
+			return
+		}
+		defer f.Close()
+		if r.MultipartForm != nil {
+			defer r.MultipartForm.RemoveAll()
+		}
+		o, err := NactiZalohu(f, hl.Size, hl.Filename)
+		if err != nil {
+			h.Chyba(w, err)
+			return
+		}
+		h.JSN(w, o)
+	})
+	m.HandleFunc("/emu/zaloha/seznam", func(w http.ResponseWriter, r *http.Request) {
+		if !h.Smi(w, r) {
+			return
+		}
+		z, err := ZalohyVPrijimaci()
+		if err != nil {
+			h.Chyba(w, err)
+			return
+		}
+		h.JSN(w, z)
+	})
+	m.HandleFunc("/emu/zaloha/prijimac", func(w http.ResponseWriter, r *http.Request) {
+		var q struct{ Cesta string }
+		if !post(w, r, &q, 4096) {
+			return
+		}
+		o, err := NactiZalohuZPrijimace(q.Cesta)
+		if err != nil {
+			h.Chyba(w, err)
+			return
+		}
+		h.JSN(w, o)
+	})
+	m.HandleFunc("/emu/zaloha/obnovit", func(w http.ResponseWriter, r *http.Request) {
+		var q struct {
+			Id, Cil string
+			Vyber   []int
+		}
+		if !post(w, r, &q, 64<<10) {
+			return
+		}
+		t, err := ObnovZalohu(q.Id, q.Cil, q.Vyber)
+		vysl(w, t, err)
+	})
 	m.HandleFunc("/emu/prevod", func(w http.ResponseWriter, r *http.Request) {
 		var q PrevodDotaz
 		if !post(w, r, &q, 4<<20) {

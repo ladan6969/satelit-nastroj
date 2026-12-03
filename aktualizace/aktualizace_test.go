@@ -149,3 +149,34 @@ func TestZaloha(t *testing.T) {
 		t.Fatal("obsah")
 	}
 }
+
+// AKT_OBE_V1: GitHub ještě dává starou nabídku (mezipaměť), ladan.cz už novou → nabídnout novou
+func TestObaZdroje(t *testing.T) {
+	soucet := strings.Repeat("a", 64)
+	var srv *httptest.Server
+	srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/gh/version.json":
+			fmt.Fprintf(w, `{"verze":"0.15.28","url":"%s/gh/e.exe","sha256":"%s"}`, srv.URL, soucet)
+		case "/ladan/version.json":
+			fmt.Fprintf(w, `{"verze":"0.15.29","url":"%s/ladan/e.exe","sha256":"%s"}`, srv.URL, soucet)
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	puv, puvK, puvZ := URL, http.DefaultTransport, Zaloha
+	defer func() { URL, http.DefaultTransport, Zaloha = puv, puvK, puvZ; nalezeno = nil }()
+	http.DefaultTransport = srv.Client().Transport
+	URL, Zaloha = srv.URL+"/gh/version.json", srv.URL+"/ladan/version.json"
+	if i, err := Zjisti("0.15.28", "test"); err != nil || i == nil || i.Verze != "0.15.29" || !strings.Contains(i.URL, "/ladan/") {
+		t.Fatal(i, err)
+	}
+	if i, err := Zjisti("0.15.29", "test"); err != nil || i != nil {
+		t.Fatal("stejná verze", i, err)
+	}
+	URL, Zaloha = srv.URL+"/nic/version.json", srv.URL+"/nic2/version.json"
+	if _, err := Zjisti("0.15.28", "test"); err == nil {
+		t.Fatal("obě nejdou – má být chyba")
+	}
+}

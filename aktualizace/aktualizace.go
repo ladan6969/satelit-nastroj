@@ -64,7 +64,9 @@ func Novejsi(a, b string) bool {
 	return false
 }
 
-// Zjisti stáhne version.json (GitHub, při chybě ladan.cz); vrátí nabídku, jen když je novější než verze programu.
+// Zjisti stáhne version.json z GitHubu i z ladan.cz a nabídne novější z nich (jen když je novější než verze programu).
+// AKT_OBE_V1 (2. 12. 2026, uživatel: „píše že 0.15.28 je aktuální“ – hned po vydání 0.15.29 GitHub ještě chvíli dával
+// starý version.json z mezipaměti a program se na ladan.cz neptal, protože GitHub odpověděl): ptát se obou, vzít novější.
 func Zjisti(verze, ua string) (*Info, error) {
 	mu.Lock()
 	mojeVerze = verze
@@ -72,16 +74,68 @@ func Zjisti(verze, ua string) (*Info, error) {
 	if URL == "" {
 		return nil, nil
 	}
-	i, err := zjistiZ(URL, verze, ua)
-	if err != nil && Zaloha != "" {
-		i, err = zjistiZ(Zaloha, verze, ua)
+	zdroje := []string{URL}
+	if Zaloha != "" {
+		zdroje = append(zdroje, Zaloha)
 	}
-	return i, err
+	type odp struct {
+		i   *Info
+		err error
+	}
+	vys := make([]odp, len(zdroje))
+	var wg sync.WaitGroup
+	for k, u := range zdroje {
+		wg.Add(1)
+		go func(k int, u string) {
+			defer wg.Done()
+			i, err := nactiNabidku(u, ua)
+			vys[k] = odp{i, err}
+		}(k, u)
+	}
+	wg.Wait()
+	var nej *Info
+	var chyba error
+	for _, x := range vys { // při stejné verzi vyhrává GitHub (je první)
+		if x.err != nil {
+			if chyba == nil {
+				chyba = x.err
+			}
+			continue
+		}
+		if x.i != nil && (nej == nil || Novejsi(x.i.Verze, nej.Verze)) {
+			nej = x.i
+		}
+	}
+	if nej == nil {
+		return nil, chyba // obě selhaly → chyba; jinak nil = nic nového
+	}
+	if !Novejsi(nej.Verze, verze) {
+		return nil, nil
+	}
+	mu.Lock()
+	nalezeno = nej
+	mu.Unlock()
+	return nej, nil
 }
 
+// zjistiZ: nabídka z jednoho zdroje (jen novější než verze programu)
 func zjistiZ(u, verze, ua string) (*Info, error) {
-	q, _ := http.NewRequest("GET", u, nil)
+	i, err := nactiNabidku(u, ua)
+	if err != nil || i == nil || !Novejsi(i.Verze, verze) {
+		return nil, err
+	}
+	return i, nil
+}
+
+// nactiNabidku: version.json z jedné adresy (bez mezipaměti – parametr t a Cache-Control); nil = neplatná nabídka
+func nactiNabidku(u, ua string) (*Info, error) {
+	sep := "?"
+	if strings.Contains(u, "?") {
+		sep = "&"
+	}
+	q, _ := http.NewRequest("GET", u+sep+"t="+strconv.FormatInt(time.Now().Unix(), 10), nil)
 	q.Header.Set("User-Agent", ua)
+	q.Header.Set("Cache-Control", "no-cache")
 	r, err := (&http.Client{Timeout: 15 * time.Second}).Do(q)
 	if err != nil {
 		return nil, err
@@ -95,12 +149,9 @@ func zjistiZ(u, verze, ua string) (*Info, error) {
 		return nil, err
 	}
 	i.SHA256 = strings.ToLower(i.SHA256)
-	if !Novejsi(i.Verze, verze) || !strings.HasPrefix(i.URL, "https://") || !reSha.MatchString(i.SHA256) {
+	if i.Verze == "" || !strings.HasPrefix(i.URL, "https://") || !reSha.MatchString(i.SHA256) {
 		return nil, nil
 	}
-	mu.Lock()
-	nalezeno = &i
-	mu.Unlock()
 	return &i, nil
 }
 

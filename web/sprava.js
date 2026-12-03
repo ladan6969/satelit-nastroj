@@ -315,7 +315,8 @@
       d.forEach(function (x, i) { var o = el('option', '', x.cesta + (x.bezi ? ' (běží)' : '')); o.value = i; s.appendChild(o) });
       eCile(d);
       eSoubory()
-    })
+    });
+    ezSeznam()
   }
   // OBNOVA_CIL_V1: nabídka „Obnovit do“ vždy jen ze složek tohoto přijímače (dřív zůstávala z předchozího)
   function eCile(d) {
@@ -347,16 +348,78 @@
       return r.blob().then(function (b) { var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = jm; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove() }, 2000); z.className = 'ok'; z.textContent = 'Uloženo do stažených souborů: ' + jm })
     }).catch(function (x) { z.className = 'err'; z.textContent = (x && x.message ? x.message.trim() : '') || 'Program neodpovídá.' })
   };
+  // ZALOHA_ARCHIVY_V1 (uživatel: „aby dostal zálohu zip/rar/tar/tar.gz a vyčetl bin i conf emulátorů“): záloha z počítače
+  //   nebo z disku přijímače → náhled (nastavení, programy, balíky) → obnova vybraného + restart softcamu
+  var EZ = null;
+  // ZALOHA_SKUPINY_V1 (uživatel: „nabídnout podle emulátoru – 21 souborů bez výběru“): skupina = emulátor (nastavení, program, skript,
+  //   balík), zaškrtnout celou nebo po rozbalení jednotlivé soubory; „Společné“ = klíče a jména kanálů
+  function ezUkaz(d) {
+    var z = $('eobz'); if (!d || d.chyba) { $('ezn').hidden = true; EZ = null; return hlaska(z, d) }
+    EZ = d; z.textContent = ''; $('ezn').hidden = false; $('eznj').textContent = 'Záloha: ' + d.Jmeno;
+    var sk = {}, poradi = [];
+    (d.Polozky || []).forEach(function (p) { var k = p.Emu || ''; if (!sk[k]) { sk[k] = []; poradi.push(k) } sk[k].push(p) });
+    poradi.sort(function (a, b) { return (a === '') - (b === '') || a.toLowerCase().localeCompare(b.toLowerCase()) });
+    var b = $('eznb'); b.innerHTML = '';
+    var druhJm = { program: 'Program', skript: 'Skript', balik: 'Balík' };
+    poradi.forEach(function (k) {
+      var pol = sk[k], g = el('div'); g.style.cssText = 'margin:6px 0;padding:6px 8px;border:1px solid #e3e7ee;border-radius:6px';
+      var spatnyProg = pol.some(function (p) { return p.Druh == 'program' && !p.Ok });
+      var hl = el('label', 'v'); hl.style.margin = '0'; var hc = el('input'); hc.type = 'checkbox'; hl.appendChild(hc);
+      var konf = pol.filter(function (p) { return p.Druh == 'konf' }), por = { program: 1, skript: 2, balik: 3 }, ost = pol.filter(function (p) { return p.Druh != 'konf' }).sort(function (a, b) { return por[a.Druh] - por[b.Druh] });
+      var popis = []; if (konf.length) popis.push(konf.length == 1 ? '1 soubor nastavení' : konf.length + (konf.length < 5 ? ' soubory nastavení' : ' souborů nastavení')); ost.forEach(function (p) { popis.push((druhJm[p.Druh] || '').toLowerCase()) });
+      var t = el('b', '', ' ' + (k || 'Společné (klíče, jména kanálů)')); hl.appendChild(t); hl.appendChild(el('span', 's', ' – ' + popis.join(', '))); g.appendChild(hl);
+      var cbs = [];
+      function radek(p, rodic, text) {
+        var l = el('label', 'v'); l.style.cssText = 'margin:2px 0 2px 22px;font-size:.9rem'; var c = el('input'); c.type = 'checkbox'; c.value = p.Id;
+        c.checked = p.Ok && !(spatnyProg && p.Druh == 'skript'); c.disabled = !p.Ok; l.appendChild(c); l.appendChild(document.createTextNode(' ' + text));
+        if (!p.Ok) l.style.color = '#b3261e'; rodic.appendChild(l); cbs.push(c); c.onchange = stav
+      }
+      if (konf.length) {
+        var det = el('details'); det.style.margin = '2px 0 2px 22px';
+        var sm = el('summary', 's', 'Nastavení (' + konf.length + ') – rozbal a vyber jednotlivé soubory'); sm.style.cssText = 'cursor:pointer;font-size:.9rem'; det.appendChild(sm);
+        konf.forEach(function (p) { radek(p, det, p.Cesta + ' (' + vel(p.Vel) + ')') }); g.appendChild(det)
+      }
+      ost.forEach(function (p) { radek(p, g, druhJm[p.Druh] + ' ' + p.Cesta + ' (' + vel(p.Vel) + ', ' + p.Duvod + ')') });
+      function stav() { var zap = cbs.filter(function (c) { return !c.disabled }), n = zap.filter(function (c) { return c.checked }).length; hc.checked = n > 0 && n == zap.length; hc.indeterminate = n > 0 && n < zap.length; hc.disabled = !zap.length }
+      hc.onchange = function () { cbs.forEach(function (c) { if (!c.disabled) c.checked = hc.checked }); stav() };
+      stav(); b.appendChild(g)
+    });
+    $('eznp').textContent = d.Preskoceno ? 'Přeskočeno ' + d.Preskoceno + ' souborů, které se softcamem nesouvisí (' + (d.Ukazka || []).join(', ') + ').' : '';
+    $('ezn').scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  }
   $('eobb').onclick = function () {
-    var f = $('eobf').files[0], z = $('eobz'); if (!f) return hlaska(z, { chyba: 'Vyber ZIP se zálohou softcamu.' });
-    var cil = $('eobc').value;
-    if (!confirm('Obnovit nastavení softcamu ze zálohy ' + f.name + ' do ' + (cil || 'původních složek ze zálohy') + '? Soubory se přepíšou (původní zůstanou jako .pred-e2studio) a softcam se restartuje.')) return;
-    var fd = new FormData(); fd.append('soubor', f); z.className = 's'; z.textContent = 'Obnovuji…'; var b = this; b.disabled = true;
-    fetch('/emu/obnovit?t=' + T + '&cil=' + encodeURIComponent(cil), { method: 'POST', body: fd }).then(function (r) { return r.json() }).then(function (d) {
-      b.disabled = false; hlaska(z, d); eNacti(); if (!d || d.chyba) return;
-      z.textContent = d.zprava + ' Restartuji softcam…';
+    var f = $('eobf').files[0], z = $('eobz'); if (!f) return;
+    if (f.size > 2048 * 1048576) return hlaska(z, { chyba: 'Záloha je moc velká (max. 2 GB).' });
+    var fd = new FormData(); fd.append('soubor', f); z.className = 's'; z.textContent = f.size > 50 * 1048576 ? 'Načítám zálohu – záloha image se prohledává i pár minut…' : 'Načítám zálohu…'; $('ezn').hidden = true; $('ezp').value = '';
+    fetch('/emu/zaloha/nacti?t=' + T, { method: 'POST', body: fd }).then(function (r) { return r.json() }).then(ezUkaz).catch(function () { ezUkaz(null) })
+  };
+  function ezSeznam() {
+    get('/emu/zaloha/seznam', {}, function (d) {
+      var s = $('ezp'); s.length = 1; s.hidden = !d || d.chyba || !d.length;
+      (d && !d.chyba ? d : []).forEach(function (x) { var o = el('option', '', x.cesta + ' (' + vel(x.vel) + ', ' + datum(x.cas) + ')'); o.value = x.cesta; s.appendChild(o) })
+    })
+  }
+  $('ezp').onchange = function () {
+    var c = this.value, z = $('eobz'); if (!c) return; z.className = 's'; z.textContent = /\/images\/|\.zip$/i.test(c) ? 'Čtu zálohu z přijímače – záloha image se prohledává i pár minut…' : 'Čtu zálohu z přijímače…'; $('ezn').hidden = true;
+    post('/emu/zaloha/prijimac', { Cesta: c }, ezUkaz)
+  };
+  $('ezx').onclick = function () { EZ = null; $('ezn').hidden = true; $('ezp').value = ''; $('eobz').textContent = '' };
+  $('ezo').onclick = function () {
+    if (!EZ) return; var z = $('eobz'), cil = $('eobc').value, vyber = [];
+    [].forEach.call($('eznb').querySelectorAll('input[value]:checked'), function (c) { vyber.push(+c.value) });
+    if (!vyber.length) return hlaska(z, { chyba: 'Vyber, co obnovit.' });
+    var emu = {}, nk = 0, np = 0;
+    (EZ.Polozky || []).forEach(function (p) { if (vyber.indexOf(p.Id) < 0) return; if (p.Druh == 'konf') nk++; else np++; emu[p.Emu || 'společné'] = 1 });
+    var co = [];
+    if (nk) co.push(nk + ' souborů nastavení do ' + (cil || 'původních složek ze zálohy'));
+    if (np) co.push(np + ' programů / skriptů / balíků');
+    if (!confirm('Obnovit ze zálohy ' + EZ.Jmeno + ' (' + Object.keys(emu).join(', ') + '): ' + co.join(' a ') + '? Přepsané soubory zůstanou jako .pred-e2studio a softcam se restartuje.')) return;
+    z.className = 's'; z.textContent = 'Obnovuji…'; var b = this; b.disabled = true;
+    post('/emu/zaloha/obnovit', { Id: EZ.Id, Cil: cil, Vyber: vyber }, function (d) {
+      b.disabled = false; hlaska(z, d); z.style.whiteSpace = 'pre-line'; eNacti(); if (!d || d.chyba) return;
+      $('ezn').hidden = true; EZ = null; z.textContent = d.zprava + ' Restartuji softcam…';
       post('/bal/akce', { Co: 'restart' }, function (x) { var c = function () { get('/bal/uloha', {}, function (u) { if (u && u.bezi) return setTimeout(c, 1000); z.className = u && u.chyba ? 'err' : 'ok'; z.textContent = d.zprava + ' ' + (u && u.chyba ? 'Restart: ' + u.chyba : 'Softcam je restartovaný.'); esNacti() }) }; c() })
-    }).catch(function () { b.disabled = false; hlaska(z, null) })
+    })
   };
   $('eeds').onclick = function () { if (!EC || !confirm('Smazat ' + EC + ' z přijímače? Obsah zůstane v záloze .pred-e2studio.')) return; post('/emu/smazat', { Cesta: EC }, function (d) { hlaska($('eedz'), d); if (d && !d.chyba) { $('eedt').value = ''; eNacti() } }) };
   // ── PREVOD_EMU_V1: převod mezi emulátory (CCcam.cfg, oscam/ncam.server/.user, newcamd.list) ──
@@ -376,42 +439,87 @@
     var cc = f == 'CCcam.cfg' ? /^\/etc$|CCcam/i : f == 'newcamd.list' ? /keys/i : /ncam/i.test(f) ? /ncam/i : /oscam|tuxbox/i;
     for (i = 0; i < EMU.length; i++) if (cc.test(EMU[i].cesta)) { c.value = EMU[i].cesta; return }
   }
-  function pvZrus() { PV = null; $('pvow').hidden = true; $('pvi').textContent = ''; $('pvw').innerHTML = '' }
+  function pvZrus() { PV = null; PV2 = null; $('pvow').hidden = true; $('pvow2').hidden = true; $('pvi').textContent = ''; $('pvw').innerHTML = '' }
   $('pvd').onchange = function () { pvVychoziSlozka(); pvZrus() };
   $('pvc').onchange = $('pvp').onchange = pvZrus;
+  // PREVOD_NAJEDNOU_V1 (uživatel: „oscam → cccam vyřešit, aby to šlo najednou – cccam → oscam by se měl zeptat“):
+  //   do CCcam.cfg (servery C: i uživatelé F: v jednom souboru) se k oscam/ncam.server načteném z přijímače přibere i .user (a naopak);
+  //   do oscam/ncam se zeptá, jestli převést i druhou půlku (uživatele do .user / servery do .server) a uloží oba soubory najednou.
+  var PVZ = null, PV2 = null; // PVZ: soubor načtený z přijímače {cesta, text}; PV2: druhý výsledek {cesta, jmeno}
+  function pvDruhy(c) { var m = /^(.*\/(?:oscam|ncam))\.(server|user)$/i.exec(c || ''); return m ? m[1] + '.' + (m[2].toLowerCase() == 'server' ? 'user' : 'server') : '' }
+  function pvJeVSeznamu(c) { var o = $('pvs').options; for (var i = 0; i < o.length; i++) if (o[i].value == c) return true; return false }
   $('pvs').onchange = function () {
     var c = this.value; if (!c) return;
-    get('/emu/cti', { cesta: c }, function (d) { if (!d || d.chyba) return hlaska($('pvi'), d); $('pvz').value = d.text; pvZrus() })
+    get('/emu/cti', { cesta: c }, function (d) { if (!d || d.chyba) return hlaska($('pvi'), d); $('pvz').value = d.text; PVZ = { cesta: c, text: d.text }; pvZrus() })
   };
   $('pvfb').onclick = function () { $('pvf').value = ''; $('pvf').click() };
   $('pvf').onchange = function () {
     var f = this.files[0]; if (!f) return; if (f.size > 2e6) return hlaska($('pvi'), { chyba: 'Soubor je moc velký.' });
-    var r = new FileReader(); r.onload = function () { $('pvz').value = r.result; pvZrus() }; r.readAsText(f)
+    var r = new FileReader(); r.onload = function () { $('pvz').value = r.result; PVZ = null; pvZrus() }; r.readAsText(f)
   };
+  function pvDotaz(text, f, sl) {
+    var cil = sl && $('pvp').checked ? sl + '/' + f : '';
+    return { Text: text, Do: f, Cil: cil, Slozka: sl, Skupina: +$('pvg').value || 1, Neaktivita: +$('pvn').value || 0, Verze: $('pvv').value, Keepalive: $('pvka').checked }
+  }
+  function pvVarovani(v, bezCile) {
+    (v || []).forEach(function (t) { if (bezCile && /vyber jako cíl ten/.test(t)) return; var li = el('li', '', t); li.style.whiteSpace = 'pre-line'; $('pvw').appendChild(li) })
+  }
+  function pvNadpis(sl, f, cil, existuje) { return sl ? sl + '/' + f + (cil && existuje ? ' (celý soubor i s původním obsahem)' : (sl && !$('pvp').checked ? ' – přepíše celý soubor!' : '')) : f }
   $('pvb').onclick = function () {
-    var f = $('pvd').value, sl = $('pvc').value, cil = sl && $('pvp').checked ? sl + '/' + f : '';
-    if (!$('pvz').value.trim()) return hlaska($('pvi'), { chyba: 'Vlož nebo načti, co se má převést.' });
+    var f = $('pvd').value, sl = $('pvc').value, text = $('pvz').value;
+    if (!text.trim()) return hlaska($('pvi'), { chyba: 'Vlož nebo načti, co se má převést.' });
     $('pvi').className = 's'; $('pvi').textContent = 'Převádím…'; $('pvw').innerHTML = '';
-    post('/emu/prevod', { Text: $('pvz').value, Do: f, Cil: cil, Slozka: sl, Skupina: +$('pvg').value || 1, Neaktivita: +$('pvn').value || 0, Verze: $('pvv').value, Keepalive: $('pvka').checked }, function (d) {
+    var druhy = f == 'CCcam.cfg' && PVZ && text === PVZ.text ? pvDruhy(PVZ.cesta) : '';
+    if (druhy && pvJeVSeznamu(druhy))
+      return get('/emu/cti', { cesta: druhy }, function (d) { pvPreved(f, sl, d && !d.chyba && d.text ? text + '\n' + d.text : text, d && !d.chyba && d.text ? druhy : '') });
+    pvPreved(f, sl, text, '')
+  };
+  function pvPreved(f, sl, text, pribrano) {
+    var q = pvDotaz(text, f, sl);
+    post('/emu/prevod', q, function (d) {
       if (!d || d.chyba) return hlaska($('pvi'), d);
       var zdr = { oscam: 'oscam/ncam', 'CCcam.cfg': 'CCcam.cfg', 'newcamd.list': 'newcamd.list' }[d.zdroj] || '?';
       $('pvi').className = d.nove ? 'ok' : 'err';
-      $('pvi').textContent = 'Zdroj: ' + zdr + ' – ' + d.ctecky + ' spojení, ' + d.ucty + ' uživatelů. Nových položek: ' + d.nove + (cil && d.existuje ? ' (přidány k ' + cil + ')' : '') + '.';
-      (d.varovani || []).forEach(function (v) { var li = el('li', '', v); li.style.whiteSpace = 'pre-line'; $('pvw').appendChild(li) });
-      PV = { cesta: sl ? sl + '/' + f : '', jmeno: f };
-      $('pvon').textContent = sl ? sl + '/' + f + (cil && d.existuje ? ' (celý soubor i s původním obsahem)' : (sl && !$('pvp').checked ? ' – přepíše celý soubor!' : '')) : f;
-      $('pvo').value = d.text; $('pvow').hidden = false; if (cil && d.existuje) $('pvo').scrollTop = $('pvo').scrollHeight; $('pvu').disabled = !sl || !d.nove && !!cil; $('pvuz').textContent = ''
+      $('pvi').textContent = 'Zdroj: ' + zdr + (pribrano ? ' (i ' + pribrano + ')' : '') + ' – ' + d.ctecky + ' spojení, ' + d.ucty + ' uživatelů. Nových položek: ' + d.nove + (q.Cil && d.existuje ? ' (přidány k ' + q.Cil + ')' : '') + '.';
+      PV = { cesta: sl ? sl + '/' + f : '', jmeno: f }; PV2 = null; $('pvow2').hidden = true;
+      $('pvon').textContent = pvNadpis(sl, f, q.Cil, d.existuje);
+      $('pvo').value = d.text; $('pvow').hidden = false; if (q.Cil && d.existuje) $('pvo').scrollTop = $('pvo').scrollHeight; $('pvuz').textContent = '';
+      var m = /^(oscam|ncam)\.(server|user)$/.exec(f), f2 = m ? m[1] + '.' + (m[2] == 'server' ? 'user' : 'server') : '', n2 = m ? (m[2] == 'server' ? d.ucty : d.ctecky) : 0;
+      var dal = n2 && confirm(m[2] == 'server'
+        ? 'Ve zdroji jsou i uživatelé (F: / [account]): ' + n2 + '. Ti patří do ' + f2 + '. Převést je zároveň, ať se uloží oba soubory najednou?'
+        : 'Ve zdroji jsou i spojení na servery: ' + n2 + '. Ta patří do ' + f2 + '. Převést je zároveň, ať se uloží oba soubory najednou?');
+      pvVarovani(d.varovani, dal);
+      $('pvu').disabled = !sl || !d.nove && !!q.Cil;
+      if (!dal) return;
+      var q2 = pvDotaz(text, f2, sl);
+      post('/emu/prevod', q2, function (e) {
+        if (!e || e.chyba) return hlaska($('pvi'), e);
+        PV2 = { cesta: sl ? sl + '/' + f2 : '', jmeno: f2 };
+        $('pvi').textContent += ' ' + f2 + ': nových položek ' + e.nove + (q2.Cil && e.existuje ? ' (přidány k ' + q2.Cil + ')' : '') + '.';
+        if (e.nove) $('pvi').className = 'ok';
+        pvVarovani(e.varovani, true);
+        $('pvon2').textContent = pvNadpis(sl, f2, q2.Cil, e.existuje);
+        $('pvo2').value = e.text; $('pvow2').hidden = false; if (q2.Cil && e.existuje) $('pvo2').scrollTop = $('pvo2').scrollHeight;
+        $('pvu').disabled = !sl || !d.nove && !e.nove && !!q.Cil
+      })
     })
-  };
+  }
   $('pvu').onclick = function () {
     if (!PV || !PV.cesta) return;
-    if (!confirm('Uložit do ' + PV.cesta + '?' + ($('pvp').checked ? '' : ' Soubor se celý přepíše.') + ' Původní se zazálohuje jako .pred-e2studio.')) return;
+    var kam = PV.cesta + (PV2 && PV2.cesta ? ' a ' + PV2.cesta : '');
+    if (!confirm('Uložit do ' + kam + '?' + ($('pvp').checked ? '' : ' Soubory se celé přepíšou.') + ' Původní se zazálohují jako .pred-e2studio.')) return;
     $('pvuz').className = 's'; $('pvuz').textContent = 'Ukládám…';
-    post('/emu/ulozit', { Cesta: PV.cesta, Obsah: $('pvo').value }, function (d) { hlaska($('pvuz'), d); if (d && !d.chyba) { $('pvu').disabled = true; eNacti() } })
+    post('/emu/ulozit', { Cesta: PV.cesta, Obsah: $('pvo').value }, function (d) {
+      if (!d || d.chyba || !PV2 || !PV2.cesta) { hlaska($('pvuz'), d); if (d && !d.chyba) { $('pvu').disabled = true; eNacti() } return }
+      post('/emu/ulozit', { Cesta: PV2.cesta, Obsah: $('pvo2').value }, function (e) {
+        hlaska($('pvuz'), e && !e.chyba ? { zprava: 'Uloženo do ' + kam + '.' } : e); if (e && !e.chyba) { $('pvu').disabled = true } eNacti()
+      })
+    })
   };
+  function pvStahni(jmeno, text) { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = jmeno; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove() }, 2000) }
   $('pvpc').onclick = function () {
-    if (!PV) return; var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([$('pvo').value], { type: 'text/plain' })); a.download = PV.jmeno;
-    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove() }, 2000); $('pvuz').className = 'ok'; $('pvuz').textContent = 'Uloženo do stažených souborů: ' + PV.jmeno
+    if (!PV) return; pvStahni(PV.jmeno, $('pvo').value); if (PV2) setTimeout(function () { pvStahni(PV2.jmeno, $('pvo2').value) }, 500);
+    $('pvuz').className = 'ok'; $('pvuz').textContent = 'Uloženo do stažených souborů: ' + PV.jmeno + (PV2 ? ', ' + PV2.jmeno : '')
   };
   $('pvr').onclick = function () { $('esrs').click(); $('esrs').scrollIntoView({ behavior: 'smooth', block: 'nearest' }) };
   // ── uvolnění vnitřní paměti: pluginy a picony na disk/USB s odkazem (presun/) ──

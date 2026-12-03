@@ -7,7 +7,10 @@ require (
 	golang.org/x/crypto v0.31.0
 )
 
-require github.com/kr/fs v0.1.0 // indirect
+require (
+	github.com/kr/fs v0.1.0 // indirect
+	github.com/nwaples/rardecode v1.1.3 // indirect
+)
 
 require (
 	golang.org/x/image v0.23.0

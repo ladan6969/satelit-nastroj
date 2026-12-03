@@ -1,0 +1,13 @@
+{
+ "Záloha E2 Studia (ZIP), záloha nastavení přijímače (Backup Manager: .tar.gz, .tar, .rar) i záloha celého image (.zip s rootfs.tar.bz2). Vezme se z ní jen nastavení a programy emulátorů, nic jiného z Enigmy.": "Záloha E2 Studia (ZIP), záloha nastavení prijímača (Backup Manager: .tar.gz, .tar, .rar) aj záloha celého image (.zip s rootfs.tar.bz2). Zoberú sa z nej len nastavenia a programy emulátorov, nič iné z Enigmy.",
+ "Záloha je moc velká (max. 2 GB).": "Záloha je príliš veľká (max. 2 GB).",
+ "Načítám zálohu – záloha image se prohledává i pár minut…": "Načítavam zálohu – záloha image sa prehľadáva aj pár minút…",
+ "Čtu zálohu z přijímače – záloha image se prohledává i pár minut…": "Čítam zálohu z prijímača – záloha image sa prehľadáva aj pár minút…",
+ "Soubor se nenahrál (max. 2 GB).": "Súbor sa nenahral (max. 2 GB).",
+ "vnořený ZIP je moc velký": "vnorený ZIP je príliš veľký",
+ "záloha image má systém ve formátu UBI (rootfs.ubi / .nfi), ten rozbalit neumím – najdi v počítači zálohu nastavení (enigma2settingsbackup.tar.gz) nebo zálohu image s rootfs.tar.bz2": "záloha image má systém vo formáte UBI (rootfs.ubi / .nfi), ten rozbaliť neviem – nájdi v počítači zálohu nastavení (enigma2settingsbackup.tar.gz) alebo zálohu image s rootfs.tar.bz2",
+ "záloha je moc velká (max. 2 GB)": "záloha je príliš veľká (max. 2 GB)",
+ "v počítači nejde vytvořit dočasný soubor: ": "v počítači nejde vytvoriť dočasný súbor: ",
+ " nejde přečíst: ": " nejde prečítať: ",
+ " v záloze nemá cestu do složky softcamu – v „Nastavení obnovit do“ vyber složku OSCamu, kam ho dát": " v zálohe nemá cestu do priečinka softcamu – v „Nastavenia obnoviť do“ vyber priečinok OSCamu, kam ho dať"
+}

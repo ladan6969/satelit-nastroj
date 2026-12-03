@@ -270,12 +270,22 @@ func main() {
 			return
 		}
 		if r.Method == "POST" {
-			var q struct{ Co, Pin string }
+			var q struct {
+				Co, Pin           string
+				Kanaly, Nastaveni bool
+				Sekce             map[string]bool
+			}
 			if cti(r, &q) != nil {
 				w.WriteHeader(400)
 				return
 			}
-			if err := box.PinZmen(q.Co, q.Pin); err != nil {
+			var err error
+			if q.Co == "nastav" { // PIN_SEKCE_V1: zámky zvlášť + části menu
+				err = box.PinNastav(q.Kanaly, q.Nastaveni, q.Sekce, q.Pin)
+			} else {
+				err = box.PinZmen(q.Co, q.Pin)
+			}
+			if err != nil {
 				h.Chyba(w, err)
 				return
 			}

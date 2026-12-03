@@ -617,7 +617,7 @@ func Nahraj(jmeno string, data []byte) (string, error) {
 		o, err := box.Prikaz(cekejNaOpkg + "opkg install --force-reinstall " + t + " 2>&1; e=$?; rm -f " + t + "; exit $e")
 		Reset()
 		if err != nil {
-			return "", errors.New("instalace balíku selhala: " + box.Zkrat(o))
+			return "", errors.New("instalace balíku selhala: " + chybaZavislosti(o) + box.Zkrat(o))
 		}
 		zprava := "Balík je nainstalovaný. " + box.Zkrat(o)
 		// balík přidal nebo změnil feed (např. softcam-feed-universal) → bez opkg update by jeho balíky nebyly vidět
@@ -674,4 +674,20 @@ grep -vx '` + jmeno + `' ` + seznamNahranych + ` > ` + seznamNahranych + `.n; mv
 		return jmeno + " je smazaný.", nil
 	}
 	return "", errors.New("smazání se nepovedlo: " + box.Zkrat(o))
+}
+
+// ZAVISLOSTI_V1 (2. 12. 2026, zkouška obnovy ze zálohy openATV 7.5 v OpenViX 6.9: „nothing provides libcrypto3 >= 3.3.1“):
+// balík z jiného image / starší verze chce knihovny, které tento image nemá → srozumitelná rada před výpisem opkg
+var reNicNeposkytuje = regexp.MustCompile(`nothing provides (\S+(?: [<>=]+ \S+)?)|satisfy_dependencies_for: Cannot satisfy the following dependencies for \S+:\s*\*?\s*(\S+)`)
+
+func chybaZavislosti(o string) string {
+	m := reNicNeposkytuje.FindStringSubmatch(o)
+	if m == nil {
+		return ""
+	}
+	k := m[1]
+	if k == "" {
+		k = m[2]
+	}
+	return "balík je sestavený pro jiný image nebo jinou verzi (přijímač nemá knihovnu " + k + ", kterou balík potřebuje). Nainstaluj emulátor pro tento image (Emulátory → Softcamy) a ze zálohy obnov jen nastavení. Výpis opkg: "
 }
