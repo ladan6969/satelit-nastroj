@@ -951,4 +951,38 @@ func Pridej(m *http.ServeMux, h web.H) {
 		t, err := edVrat()
 		vysl(w, t, err)
 	})
+	// SLEDOVAT_V1: náhled kanálu (sledovat.go)
+	m.HandleFunc("/ed/sledovat", func(w http.ResponseWriter, r *http.Request) {
+		if smi(w, r) {
+			slStream(w, r)
+		}
+	})
+	m.HandleFunc("/ed/sledovat/info", func(w http.ResponseWriter, r *http.Request) {
+		if smi(w, r) {
+			jsn(w, map[string]any{"ffmpeg": slMaFfmpeg()})
+		}
+	})
+	m.HandleFunc("/ed/sledovat/stav", func(w http.ResponseWriter, r *http.Request) {
+		if smi(w, r) {
+			jsn(w, map[string]any{"chyba": slStav()})
+		}
+	})
+	m.HandleFunc("/ed/sledovat/zastavit", func(w http.ResponseWriter, r *http.Request) {
+		if smi(w, r) && r.Method == "POST" {
+			slZastav()
+			jsn(w, map[string]any{"zprava": "ok"})
+		}
+	})
+	m.HandleFunc("/ed/sledovat/prepnout", func(w http.ResponseWriter, r *http.Request) {
+		if !smi(w, r) || r.Method != "POST" {
+			return
+		}
+		var q struct{ Ref string }
+		if cti(r, &q) != nil {
+			w.WriteHeader(400)
+			return
+		}
+		t, err := slPrepni(q.Ref)
+		vysl(w, t, err)
+	})
 }

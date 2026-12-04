@@ -1,0 +1,23 @@
+{
+"Sledovat kanál": "Sledovať kanál",
+"Přepnout přijímač na tento kanál": "Prepnúť prijímač na tento kanál",
+"Náhled zabírá v přijímači jeden tuner, dokud je okno otevřené. Kódované kanály hrají, jen když je přijímač sám dekóduje (karta nebo emulátor). Zvuk převádí na formát pro prohlížeč ffmpeg v přijímači.": "Náhľad zaberá v prijímači jeden tuner, kým je okno otvorené. Kódované kanály hrajú, len keď ich prijímač sám dekóduje (karta alebo emulátor). Zvuk prevádza na formát pre prehliadač ffmpeg v prijímači.",
+"Ladím kanál v přijímači…": "Ladím kanál v prijímači…",
+"Tento prohlížeč neumí přehrávat živé video (chybí Media Source Extensions).": "Tento prehliadač nevie prehrávať živé video (chýbajú Media Source Extensions).",
+"Stream se přerušil.": "Stream sa prerušil.",
+"Obraz do 20 s nenaběhl. Kanál je možná kódovaný a přijímač ho nedekóduje (chybí karta nebo emulátor), nebo není volný tuner.": "Obraz do 20 s nenabehol. Kanál je možno kódovaný a prijímač ho nedekóduje (chýba karta alebo emulátor), alebo nie je voľný tuner.",
+"Přijímač kanál nevysílá – nejspíš není volný tuner (nahrává se, nebo se kanál nedá naladit), nebo kanál není dostupný.": "Prijímač kanál nevysiela – najskôr nie je voľný tuner (nahráva sa, alebo sa kanál nedá naladiť), alebo kanál nie je dostupný.",
+" Přijímač hlásí: ": " Prijímač hlási: ",
+"Přijímač je přepnutý na kanál.": "Prijímač je prepnutý na kanál.",
+"Přijímač kanál nepřepnul.": "Prijímač kanál neprepol.",
+"Přijímač nemá spuštěné webové rozhraní OpenWebif – přepnout kanál odsud nejde.": "Prijímač nemá spustené webové rozhranie OpenWebif – prepnúť kanál odtiaľto nejde.",
+"Tenhle kanál neumím přehrát (neobvyklý odkaz služby).": "Tento kanál neviem prehrať (neobvyklý odkaz služby).",
+"Tenhle kanál neumím přehrát (neúplný odkaz služby).": "Tento kanál neviem prehrať (neúplný odkaz služby).",
+"Program není připojený k přijímači.": "Program nie je pripojený k prijímaču.",
+"Terminál používá xterm.js (MIT), náhled kanálů mpegts.js (Apache 2.0),": "Terminál používa xterm.js (MIT), náhľad kanálov mpegts.js (Apache 2.0),",
+"Přijímač nemá volný tuner: kanál je na jiném transpondéru než to, co teď přijímač ukazuje nebo nahrává. Tlačítkem „Přepnout přijímač na tento kanál“ se přepne i televize a náhled se spustí.": "Prijímač nemá voľný tuner: kanál je na inom transpondéri než to, čo teraz prijímač ukazuje alebo nahráva. Tlačidlom „Prepnúť prijímač na tento kanál“ sa prepne aj televízia a náhľad sa spustí.",
+"Stream se nespustil.": "Stream sa nespustil.",
+"Prohlížeč tenhle formát obrazu neumí přehrát (MPEG-2 u SD kanálů, nebo H.265/4K bez podpory v počítači).": "Prehliadač tento formát obrazu nevie prehrať (MPEG-2 pri SD kanáloch, alebo H.265/4K bez podpory v počítači).",
+"přijímač nemá ffmpeg – zvuk nemusí hrát": "prijímač nemá ffmpeg – zvuk nemusí hrať",
+"Kanál vysílá obraz ve formátu, který prohlížeč neumí (nejspíš MPEG-2 u SD kanálů) – hraje jen zvuk. Na televizi ho ukáže „Přepnout přijímač na tento kanál“.": "Kanál vysiela obraz vo formáte, ktorý prehliadač nevie (najskôr MPEG-2 pri SD kanáloch) – hrá len zvuk. Na televízii ho ukáže „Prepnúť prijímač na tento kanál“."
+}

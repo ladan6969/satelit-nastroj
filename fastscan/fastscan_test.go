@@ -106,7 +106,7 @@ func TestInstal(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := strings.Join(vol, "\n")
-	for _, x := range []string{"init 4", "('1', 'Skylink Slovak Republic', True, True, False, False)", "provider=31", "FastScan.tuner=1", "init 3"} {
+	for _, x := range []string{"init 4", "('1', 'Skylink Slovak Republic', True, True, False, True)", "provider=31", "FastScan.tuner=1", "init 3"} {
 		if !strings.Contains(s, x) {
 			t.Fatal("chybi", x, s)
 		}

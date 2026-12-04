@@ -206,6 +206,11 @@ button.d{background:#fff;color:#1557b0;border:1px solid #b7cbe6}button.d:hover:n
 <p class="s" style="margin:8px 0 0">Stávající picony se nesmažou. Přepíší se jen ty, které jsou v novém balíku.</p></div>
 <div class="rad"><button id="spp" type="button">Aktualizovat picony</button><button class="d" id="z2" type="button">Obnovit původní picony</button></div><div id="vy2" style="margin-top:8px"></div><div id="prpi"></div></section>
 </div>
+<div id="sl" class="ov" hidden><div class="ovk" style="width:min(1100px,100%)"><b id="sln"></b> <span id="slp" class="s" style="font-size:.85rem"></span>
+<div style="margin:10px 0;background:#000;border-radius:6px;overflow:hidden"><video id="slv" controls autoplay playsinline style="width:100%;aspect-ratio:16/9;display:block;background:#000"></video></div>
+<div id="slst" class="s"></div>
+<div class="rad" style="margin-top:8px"><button class="d" id="slpr" type="button">Přepnout přijímač na tento kanál</button><button class="d" id="slz" type="button">Zavřít</button></div>
+<p class="s" style="font-size:.85rem;margin:8px 0 0">Náhled zabírá v přijímači jeden tuner, dokud je okno otevřené. Kódované kanály hrají, jen když je přijímač sám dekóduje (karta nebo emulátor). Zvuk převádí na formát pro prohlížeč ffmpeg v přijímači.</p></div></div>
 <div id="edpi" class="ov" hidden><div class="ovk"><b id="edpin"></b>
 <div style="margin:10px 0;background:#2b3240;padding:12px;text-align:center;border-radius:6px;min-height:80px"><img id="edpim" alt="" style="max-width:100%;max-height:220px"><div id="edpib" style="color:#c9d2de"></div></div>
 <input type="file" id="edpif" accept="image/png,image/jpeg" hidden>
@@ -358,7 +363,7 @@ button.d{background:#fff;color:#1557b0;border:1px solid #b7cbe6}button.d:hover:n
 <div data-view="program" hidden>
 <section class="k"><h2>@NAZEV@</h2><p style="margin:0">Verze @VERZE@. Správa přijímače s Enigma2 z jednoho programu: Fast Scan, picony, jména kanálů pro OSCam, editor kanálů, soubory (počítač ↔ přijímač), pluginy a softcamy, nastavení emulátorů, nahrání image ze ZIPu a terminál. U čerstvě nahraného image nastaví heslo root přes telnet.</p>
 <div class="rad"><button class="d" id="aktz" type="button">Zkontrolovat aktualizace</button><span id="aktzs"></span></div></section>
-<section class="k"><h2>Zdroje a licence</h2><p class="s" style="margin:0">Picony pocházejí z otevřeného projektu <a href="https://github.com/picons/picons" target="_blank" rel="noopener">picons/picons</a> (licence GPL-3.0). Terminál používá xterm.js (MIT), picony s názvem písmo DejaVu. Heslo k přijímači zůstává jen v tomto programu, nikam se neposílá.</p></section>
+<section class="k"><h2>Zdroje a licence</h2><p class="s" style="margin:0">Picony pocházejí z otevřeného projektu <a href="https://github.com/picons/picons" target="_blank" rel="noopener">picons/picons</a> (licence GPL-3.0). Terminál používá xterm.js (MIT), náhled kanálů mpegts.js (Apache 2.0), picony s názvem písmo DejaVu. Heslo k přijímači zůstává jen v tomto programu, nikam se neposílá.</p></section>
 </div>
 </div></div>
 <script>

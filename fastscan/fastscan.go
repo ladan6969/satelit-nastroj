@@ -27,15 +27,19 @@ E=` + box.Etc() + `
 Z=0
 n() {
   f="$E/$1"; [ -f "$f" ] || return 0
+  case "$1" in *.radio) B="$E/bouquets.radio" ;; *) B="$E/bouquets.tv" ;; esac
   if ! head -n1 "$f" | grep -q "^#NAME $2\$"; then sed -i "1s|^#NAME .*|#NAME $2|" "$f"; Z=1; fi
-  if [ -f "$E/bouquets.tv" ] && ! grep "$1" "$E/bouquets.tv" | grep -q "ORDER BY bouquet:$2\$"; then
-    sed -i "/$1/s|ORDER BY bouquet.*|ORDER BY bouquet:$2|" "$E/bouquets.tv"; Z=1
+  if [ -f "$B" ] && grep -q "$1" "$B" && ! grep "$1" "$B" | grep -q "ORDER BY bouquet:$2\$"; then
+    sed -i "/$1/s|ORDER BY bouquet.*|ORDER BY bouquet:$2|" "$B"; Z=1
   fi
 }
-n userbouquet.SkylinkCzechRepublic.tv "` + cz + `"
-n userbouquet.SkylinkSlovakRepublic.tv "` + sk + `"
-n userbouquet.SkylinkCZ.tv "` + cz + `"
-n userbouquet.SkylinkSK.tv "` + sk + `"
+# RADIO_NAZVY_V1 (4. 12. 2026, uživatel: „ano rozšířit“): i rádiové přehledy Fast Scanu
+for x in tv radio; do
+n userbouquet.SkylinkCzechRepublic.$x "` + cz + `"
+n userbouquet.SkylinkSlovakRepublic.$x "` + sk + `"
+n userbouquet.SkylinkCZ.$x "` + cz + `"
+n userbouquet.SkylinkSK.$x "` + sk + `"
+done
 ` + UklidDuplicit + `
 [ $Z = 1 ] && wget -q -O /dev/null "http://127.0.0.1/web/servicelistreload?mode=2"
 exit 0
@@ -83,13 +87,17 @@ touch "$C"; grep -v canalplus-nazvy "$C" > "$C.new"; echo '*/5 * * * * /bin/sh `
 func VratNazvy() (string, error) {
 	e := box.Etc()
 	vrat := func(soubor, nazev string) string {
-		return `f="` + e + `/` + soubor + `"; if [ -f "$f" ]; then sed -i "1s|^#NAME .*|#NAME ` + nazev + `|" "$f"; sed -i "/` + soubor + `/s|ORDER BY bouquet.*|ORDER BY bouquet:` + nazev + `|" "` + e + `/bouquets.tv"; fi
+		v := ""
+		for _, x := range []string{"tv", "radio"} { // RADIO_NAZVY_V1
+			v += `f="` + e + `/` + soubor + `.` + x + `"; if [ -f "$f" ]; then sed -i "1s|^#NAME .*|#NAME ` + nazev + `|" "$f"; sed -i "/` + soubor + `\\.` + x + `/s|ORDER BY bouquet.*|ORDER BY bouquet:` + nazev + `|" "` + e + `/bouquets.` + x + `"; fi
 `
+		}
+		return v
 	}
 	o, err := box.Prikaz(cronHledej + `
 if [ -n "$C" ] && [ -f "$C" ]; then grep -v canalplus-nazvy "$C" > "$C.new"; chmod 600 "$C.new"; mv "$C.new" "$C"; fi
-rm -f ` + Skript + "\n" + vrat("userbouquet.SkylinkCzechRepublic.tv", "Skylink Czech Republic") + vrat("userbouquet.SkylinkSlovakRepublic.tv", "Skylink Slovak Republic") +
-		vrat("userbouquet.SkylinkCZ.tv", "Skylink CZ") + vrat("userbouquet.SkylinkSK.tv", "Skylink SK") + `wget -q -O /dev/null "http://127.0.0.1/web/servicelistreload?mode=2"; echo HOTOVO`)
+rm -f ` + Skript + "\n" + vrat("userbouquet.SkylinkCzechRepublic", "Skylink Czech Republic") + vrat("userbouquet.SkylinkSlovakRepublic", "Skylink Slovak Republic") +
+		vrat("userbouquet.SkylinkCZ", "Skylink CZ") + vrat("userbouquet.SkylinkSK", "Skylink SK") + `wget -q -O /dev/null "http://127.0.0.1/web/servicelistreload?mode=2"; echo HOTOVO`)
 	if err != nil || !strings.Contains(o, "HOTOVO") {
 		return "", errors.New("vrácení se nepovedlo: " + strings.TrimSpace(o))
 	}
@@ -186,6 +194,8 @@ func Spust(p *prubeh.Prubeh) {
 
 // Instaluj doinstaluje plugin a nastaví poskytovatele a tuner s 23,5°E. Nastavení se zapisuje při zastaveném GUI, jinak by ho Enigma2 při ukončení přepsala.
 // Starší openATV čte last_configuration, novější config.plugins.FastScan.*; zapisuje se obojí.
+// RADIO_ZVLAST_V1 (4. 12. 2026, uživatel: „proč mám v tv kanálech přehled radia“): rádia do vlastního přehledu .radio –
+// s False je plugin přidá na konec TV přehledu (GigaBlue: 83 rádií v CANAL+ Česko).
 func Instaluj(provider string, p *prubeh.Prubeh) error {
 	cislo, jmeno := "30", "Skylink Czech Republic"
 	if provider == "sk" {
@@ -216,8 +226,9 @@ func Instaluj(provider string, p *prubeh.Prubeh) error {
 	p.Krok("Restartuji GUI přijímače…", 2)
 	box.Prikaz(box.ZastavGUI + `
 S=/etc/enigma2/settings
-sed -i '/^config.misc.fastscan.last_configuration=/d;/^config.plugins.FastScan.provider=/d;/^config.plugins.FastScan.tuner=/d' $S
-echo "config.misc.fastscan.last_configuration=('` + tuner + `', '` + jmeno + `', True, True, False, False)" >> $S
+sed -i '/^config.misc.fastscan.last_configuration=/d;/^config.plugins.FastScan.createRadioBouquet=/d;/^config.plugins.FastScan.provider=/d;/^config.plugins.FastScan.tuner=/d' $S
+echo "config.misc.fastscan.last_configuration=('` + tuner + `', '` + jmeno + `', True, True, False, True)" >> $S
+echo "config.plugins.FastScan.createRadioBouquet=True" >> $S
 echo "config.plugins.FastScan.provider=` + cislo + `" >> $S
 echo "config.plugins.FastScan.tuner=` + tuner + `" >> $S
 init 3`)
@@ -233,12 +244,12 @@ init 3`)
 	return errors.New("GUI přijímače po restartu nenaběhlo do 4 minut, zkontroluj přijímač")
 }
 
-var reNazvySkriptu = regexp.MustCompile(`(?m)^n userbouquet\.Skylink(CzechRepublic|SlovakRepublic)\.tv "([^"]*)"`)
+var reNazvySkriptu = regexp.MustCompile(`(?m)^n userbouquet\.Skylink(CzechRepublic|SlovakRepublic)\.(?:tv|\$x) "([^"]*)"`)
 
 // UklidPoSkenu: po Fast Scanu z E2 Studia hned odstranit zdvojené odkazy na přehledy (DUPLICITY_PREHLEDU_V1); starší
 // skript přejmenování v přijímači (bez úklidu) přepsat novým se stejnými názvy, ať úklid dělá i cron
 func UklidPoSkenu(p *prubeh.Prubeh) {
-	if o, _ := box.Prikaz("cat " + Skript + " 2>/dev/null"); strings.Contains(o, "n userbouquet.SkylinkCzechRepublic.tv") && !strings.Contains(o, "FROM BOUQUET") {
+	if o, _ := box.Prikaz("cat " + Skript + " 2>/dev/null"); strings.Contains(o, "n userbouquet.SkylinkCzechRepublic.tv") && (!strings.Contains(o, "FROM BOUQUET") || !strings.Contains(o, "RADIO_NAZVY_V1")) {
 		cz, sk := "", ""
 		for _, m := range reNazvySkriptu.FindAllStringSubmatch(o, -1) {
 			if m[1] == "CzechRepublic" {

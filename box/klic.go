@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -96,10 +97,26 @@ func UlozKlic() error {
 		return err
 	}
 	radek := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(sg.PublicKey()))) + " e2studio"
-	o, _ := PrikazVstup(klicSkript+`read -r K; mkdir -p "$H/.ssh" && chmod 700 "$H/.ssh" && touch "$A" && chmod 600 "$A" &&
-{ grep -qF '`+klicTelo(sg)+`' "$A" || echo "$K" >> "$A"; } && sync && echo E2S_OK`, strings.NewReader(radek+"\n"))
+	// KLIC_CHYBA_V1 (4. 12. 2026, uživatel: „klíč nejde do přijímače uložit:“ – bez důvodu): chyba spojení se dřív
+	// zahodila a hláška zůstala prázdná → jeden nový pokus, pak důvod z výstupu i ze spojení
+	c := klicSkript + `read -r K || { echo "E2S_BEZ_VSTUPU"; exit 1; }; mkdir -p "$H/.ssh" && chmod 700 "$H/.ssh" && touch "$A" && chmod 600 "$A" &&
+{ grep -qF '` + klicTelo(sg) + `' "$A" || echo "$K" >> "$A"; } && sync && echo E2S_OK || echo "E2S_CHYBA soubor $A"`
+	var o string
+	for i := 0; i < 2 && !strings.Contains(o, "E2S_OK"); i++ {
+		if i > 0 {
+			time.Sleep(2 * time.Second)
+		}
+		o, err = PrikazVstup(c, strings.NewReader(radek+"\n"))
+	}
 	if !strings.Contains(o, "E2S_OK") {
-		return errors.New("klíč nejde do přijímače uložit: " + Zkrat(o))
+		duvod := strings.TrimSpace(strings.ReplaceAll(o, "E2S_BEZ_VSTUPU", "přijímač nedostal klíč (vstup příkazu)"))
+		if err != nil && duvod == "" {
+			duvod = "spojení s přijímačem: " + err.Error()
+		}
+		if duvod == "" {
+			duvod = "přijímač neodpověděl"
+		}
+		return errors.New("klíč nejde do přijímače uložit: " + Zkrat(duvod))
 	}
 	k, err := vytoc(adresa, "", true, false)
 	if err != nil {

@@ -46,6 +46,7 @@
       if (p.vlastni) nz.appendChild(el('span', 'o', '🖼 vlastní picon'));
       li.appendChild(nz);
       [['↑', -1, 'Výš'], ['↓', 1, 'Níž']].forEach(function (b) { var x = el('button', 'ib', b[0]); x.type = 'button'; x.title = b[2]; x.onclick = function (e) { e.stopPropagation(); posun(i, b[1]) }; li.appendChild(x) });
+      if (p.druh === 'kanal' || p.druh === 'iptv') { var pv = el('button', 'ib', '▶'); pv.type = 'button'; pv.title = 'Sledovat kanál'; pv.style.color = '#1a7f37'; pv.onclick = function (e) { e.stopPropagation(); sledovat(p) }; pv.onmousedown = function (e) { e.stopPropagation() }; li.appendChild(pv) }
       var re = el('button', 'ib', '✎'); re.type = 'button'; re.title = 'Přejmenovat'; re.onclick = function (e) { e.stopPropagation(); prejmenuj(i) }; li.appendChild(re);
       var de = el('button', 'ib', '✕'); de.type = 'button'; de.title = 'Odebrat z přehledu'; de.style.color = '#b3261e'; de.onclick = function (e) { e.stopPropagation(); ED.pol.splice(i, 1); jen(Math.min(ED.sel, ED.pol.length - 1)); kresli(); oznac() }; li.appendChild(de);
       li.dataset.i = i;
@@ -446,4 +447,73 @@
     nactiSkript('/web/xterm.js', function () { nactiSkript('/web/addon-fit.js', spust) })
   };
   $('tmx').onclick = function () { tmKonec() };
+  // SLEDOVAT_V1 (4. 12. 2026): náhled kanálu – stream z přijímače (port 8001, zvuk převede ffmpeg v přijímači) přes mpegts.js
+  var SL = { pl: null, bezi: false, ref: '', hlidac: 0, gen: 0 };
+  function slStav(t, c) { var s = $('slst'); s.className = c || 's'; s.textContent = t || '' }
+  function slKonec() {
+    clearTimeout(SL.hlidac); SL.gen++;
+    var v = $('slv'); v.onplaying = v.onerror = v.onloadedmetadata = null;
+    if (SL.pl) { try { SL.pl.destroy() } catch (e) { } SL.pl = null }
+    if (SL.bezi) { SL.bezi = false; post('/ed/sledovat/zastavit', {}, function () { }) }
+    v.removeAttribute('src'); v.load()
+  }
+  function slChyba(t) {
+    // proč obraz nenaběhl: hláška ffmpegu z přijímače, jinak obecné důvody
+    var g = SL.gen;
+    fetch('/ed/sledovat/stav?t=' + T).then(function (r) { return r.json() }).then(function (d) {
+      if (g !== SL.gen) return;
+      var f = (d && d.chyba) || '';
+      if (/ends prematurely|Bad Request|400/i.test(f)) { t = 'Přijímač nemá volný tuner: kanál je na jiném transpondéru než to, co teď přijímač ukazuje nebo nahrává. Tlačítkem „Přepnout přijímač na tento kanál“ se přepne i televize a náhled se spustí.'; f = '' }
+      else if (/Connection refused|Server returned|404|Invalid data|End of file/i.test(f)) t = 'Přijímač kanál nevysílá – nejspíš není volný tuner (nahrává se, nebo se kanál nedá naladit), nebo kanál není dostupný.';
+      slStav(t + (f ? ' Přijímač hlásí: ' + f.split('\n')[0].slice(0, 200) : ''), 'err'); slKonec()
+    }).catch(function () { if (g === SL.gen) { slStav(t, 'err'); slKonec() } })
+  }
+  function sledovat(p) {
+    slKonec(); SL.ref = p.ref; SL.p = p; $('sln').textContent = p.nazev; $('slp').textContent = ''; $('sl').hidden = false;
+    slStav('Ladím kanál v přijímači…');
+    var g = SL.gen, v = $('slv'), url = '/ed/sledovat?t=' + T + '&ref=' + encodeURIComponent(p.ref) + '&r=' + Date.now(), obraz = false;
+    var hotovo = function () {
+      obraz = true; clearTimeout(SL.hlidac);
+      $('slp').textContent = v.videoWidth ? v.videoWidth + '×' + v.videoHeight : '';
+      if (!v.videoWidth) slStav('Kanál vysílá obraz ve formátu, který prohlížeč neumí (nejspíš MPEG-2 u SD kanálů) – hraje jen zvuk. Na televizi ho ukáže „Přepnout přijímač na tento kanál“.', 'err'); else slStav('')
+    };
+    var hlidej = function () {
+      SL.hlidac = setTimeout(function () { if (!obraz && g === SL.gen) slChyba('Obraz do 20 s nenaběhl. Kanál je možná kódovaný a přijímač ho nedekóduje (chybí karta nebo emulátor), nebo není volný tuner.') }, 20000)
+    };
+    fetch('/ed/sledovat/info?t=' + T).then(function (r) { return r.json() }).then(function (d) {
+      if (g !== SL.gen) return;
+      SL.bezi = true; v.onplaying = hotovo;
+      if (d && d.ffmpeg) {
+        // přijímač pošle fragmentované MP4 (H.264/H.265 + AAC) – přehraje ho přímo prohlížeč
+        v.onerror = function () {
+          if (g !== SL.gen) return;
+          slChyba(v.error && (v.error.code >= 3 || /codec|DECODE/i.test(v.error.message || '')) ? 'Prohlížeč tenhle formát obrazu neumí přehrát (MPEG-2 u SD kanálů, nebo H.265/4K bez podpory v počítači).' : 'Stream se nespustil.')
+        };
+        v.src = url; var pr = v.play(); if (pr && pr.catch) pr.catch(function () { v.muted = true; v.play().catch(function () { }) });
+        hlidej(); return
+      }
+      // bez ffmpeg: surový TS přes mpegts.js (zvuk AC3/MP2 prohlížeč nepřehraje)
+      $('slp').textContent = 'přijímač nemá ffmpeg – zvuk nemusí hrát';
+      var spust = function () {
+        if (g !== SL.gen) return;
+        if (!window.mpegts || !mpegts.getFeatureList().mseLivePlayback) { slStav('Tento prohlížeč neumí přehrávat živé video (chybí Media Source Extensions).', 'err'); return }
+        var pl = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: location.origin + url }, { enableWorker: false, lazyLoad: false });
+        SL.pl = pl; pl.attachMediaElement(v); pl.load();
+        pl.on(mpegts.Events.ERROR, function () { if (SL.pl === pl) slChyba('Stream se přerušil.') });
+        pl.on(mpegts.Events.LOADING_COMPLETE, function () { if (SL.pl === pl) slChyba(obraz ? 'Stream skončil.' : 'Stream se nespustil.') });
+        var pr = pl.play(); if (pr && pr.catch) pr.catch(function () { v.muted = true; pl.play() });
+        hlidej()
+      };
+      if (window.mpegts) spust(); else nactiSkript('/web/mpegts.js', spust)
+    }).catch(function () { slStav('Program neodpovídá.', 'err') })
+  }
+  $('slz').onclick = function () { slKonec(); $('sl').hidden = true };
+  $('slpr').onclick = function () {
+    var b = $('slpr'); b.disabled = true;
+    post('/ed/sledovat/prepnout', { Ref: SL.ref }, function (d) {
+      b.disabled = false; slStav((d && (d.chyba || d.zprava)) || 'Program neodpovídá.', !d || d.chyba ? 'err' : 'ok');
+      if (d && !d.chyba && !SL.bezi) setTimeout(function () { if (!$('sl').hidden && !SL.bezi) sledovat(SL.p) }, 2500) // náhled neběžel (tuner) – teď už tuner kanál má
+    })
+  };
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('sl').hidden) $('slz').onclick() });
 })();

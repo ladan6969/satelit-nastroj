@@ -1,5 +1,7 @@
 # E2 Studio
 
+Autor: Ladislav Rybníček (GitHub: [ladan6969](https://github.com/ladan6969)) · licence [MIT](LICENSE)
+
 Program pro Windows na správu satelitního přijímače s Enigma2 (OpenATV, OpenPLi…) z jednoho místa. Je to jedno `.exe`
 bez instalace. Po spuštění se otevře okno v prohlížeči a program se k přijímači připojí přes SSH jako root.
 
@@ -131,7 +133,10 @@ z Go 1.21+ (`min`, `max`, `slices`, `maps`, smyčky `for i := range 10`…).
 
 ## Licence
 
-Picony pocházejí z projektu picons/picons (GPL-3.0). Terminál používá xterm.js (MIT, `web/xterm-LICENSE.txt`), písmo
+E2 Studio je open source pod licencí MIT (soubor `LICENSE`), Copyright (c) 2026 Ladislav Rybníček.
+
+Picony pocházejí z projektu picons/picons (GPL-3.0). Terminál používá xterm.js (MIT, `web/xterm-LICENSE.txt`), náhled kanálů mpegts.js
+(Apache-2.0, `web/mpegts-LICENSE.txt`), písmo
 DejaVu má licenci v `picony/pismo/`. Loga kanálů jsou ochranné známky svých vlastníků. Vestavěná loga slouží jen jako
 dočasná náhrada, dokud je projekt picons/picons nemá.
 
