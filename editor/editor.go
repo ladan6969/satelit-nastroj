@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"satelit-nastroj/balicky"
 	"satelit-nastroj/box"
 	"satelit-nastroj/kanaly"
 	"satelit-nastroj/web"
@@ -857,6 +858,90 @@ func Pridej(m *http.ServeMux, h web.H) {
 			return
 		}
 		t, err := VratObnovu()
+		vysl(w, t, err)
+	})
+	// POROVNANI_V1: druhý přijímač – připojit, porovnat přehledy, přenést přehled sem / tam
+	m.HandleFunc("/ed/druhy/znami", func(w http.ResponseWriter, r *http.Request) {
+		if smi(w, r) {
+			d := druhyTed()
+			s := map[string]any{"znami": ZnamePrijimace()}
+			if d != nil {
+				s["pripojeny"], s["adresa"] = d.nazev, d.adresa
+			}
+			if z := zalohaTed(); z != nil {
+				s["pripojeny"], s["zaloha"] = z.jmeno, true
+			}
+			jsn(w, s)
+		}
+	})
+	m.HandleFunc("/ed/druhy/pripojit", func(w http.ResponseWriter, r *http.Request) {
+		if !smi(w, r) || r.Method != "POST" {
+			return
+		}
+		var q struct{ Adresa, Heslo string }
+		if cti(r, &q) != nil {
+			w.WriteHeader(400)
+			return
+		}
+		n, err := DruhyPripoj(q.Adresa, q.Heslo)
+		if err != nil {
+			jsn(w, map[string]any{"chyba": err.Error()})
+			return
+		}
+		jsn(w, map[string]any{"nazev": n})
+	})
+	// POROVNANI_ZALOHA_V1: porovnat se zálohou z počítače (ZIP, záloha nastavení TAR.GZ…)
+	m.HandleFunc("/ed/druhy/zaloha", func(w http.ResponseWriter, r *http.Request) {
+		if !smi(w, r) || r.Method != "POST" {
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 300<<20)
+		f, hl, err := r.FormFile("soubor")
+		if err != nil {
+			jsn(w, map[string]any{"chyba": "Soubor se nenahrál (max. 300 MB)."})
+			return
+		}
+		defer f.Close()
+		data, err := io.ReadAll(f)
+		if err != nil {
+			jsn(w, map[string]any{"chyba": "Soubor se nenahrál."})
+			return
+		}
+		s, err := balicky.SouboryKanalu(data)
+		if err != nil {
+			jsn(w, map[string]any{"chyba": err.Error()})
+			return
+		}
+		ZalohaNacti("záloha "+hl.Filename, s)
+		jsn(w, map[string]any{"nazev": "záloha " + hl.Filename})
+	})
+	m.HandleFunc("/ed/druhy/odpojit", func(w http.ResponseWriter, r *http.Request) {
+		if smi(w, r) && r.Method == "POST" {
+			DruhyOdpoj()
+			jsn(w, map[string]any{"zprava": "Odpojeno."})
+		}
+	})
+	m.HandleFunc("/ed/druhy/porovnat", func(w http.ResponseWriter, r *http.Request) {
+		if !smi(w, r) {
+			return
+		}
+		d, err := Porovnej(r.URL.Query().Get("druh"))
+		if err != nil {
+			jsn(w, map[string]any{"chyba": err.Error()})
+			return
+		}
+		jsn(w, d)
+	})
+	m.HandleFunc("/ed/druhy/prenest", func(w http.ResponseWriter, r *http.Request) {
+		if !smi(w, r) || r.Method != "POST" {
+			return
+		}
+		var q struct{ Smer, Druh, SouborA, SouborB string }
+		if cti(r, &q) != nil {
+			w.WriteHeader(400)
+			return
+		}
+		t, err := Prenes(q.Smer, q.Druh, q.SouborA, q.SouborB)
 		vysl(w, t, err)
 	})
 	m.HandleFunc("/ed/vratit", func(w http.ResponseWriter, r *http.Request) {

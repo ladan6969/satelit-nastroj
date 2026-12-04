@@ -1,0 +1,502 @@
+<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>@NAZEV@</title><script src="/web/jazyk.js"></script><link rel="icon" type="image/png" href="data:image/png;base64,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">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f9;color:#17202e;font:16px/1.5 "Segoe UI",Roboto,Arial,sans-serif}
+.app{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:100vh}
+nav{background:#fff;border-right:1px solid #d9e0ea;padding:22px 12px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:2px}
+nav .logo{padding:0 10px 16px}nav .logo b{display:block;font-size:1.25rem}nav .logo small{font-size:.82rem}
+nav a{display:block;padding:8px 10px;border-radius:7px;color:#17202e;text-decoration:none;cursor:pointer;font-weight:500}nav a:hover{background:#eef2f7}
+nav a.on{background:#e8f0fb;color:#1763b8;font-weight:600}nav a.dis{color:#a0aab8;pointer-events:none}
+nav #navbox{margin-top:auto;padding:10px;font-size:.85rem;border-top:1px solid #eef1f5}
+.obsah{padding:28px 24px;min-width:0}.obsah>[data-view]{max-width:680px;display:grid;gap:18px}.obsah>[data-view].siroky{max-width:1040px}
+#akt{max-width:680px;margin:0 0 18px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+@media(max-width:760px){.app{grid-template-columns:1fr}nav{position:static;height:auto;flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid #d9e0ea;padding:10px}nav .logo{width:100%;padding:0 10px 6px}nav #navbox{display:none}}h1{margin:0;font-size:1.6rem}h2{margin:0 0 10px;font-size:1.08rem}small,.s{color:#566377}
+.k{background:#fff;border:1px solid #d9e0ea;border-radius:10px;padding:18px 20px}
+input[type=text],input[type=password],select{width:100%;background:#fff;border:1px solid #b6c1d1;border-radius:6px;padding:9px 10px;font:inherit;color:inherit}
+label.p{display:block;margin:12px 0 4px;font-size:.9rem;color:#566377}label.v{display:flex;gap:9px;align-items:baseline;padding:4px 0;cursor:pointer}
+button{font:600 1rem inherit;font-family:inherit;border:0;border-radius:7px;padding:10px 18px;background:#1763b8;color:#fff;cursor:pointer}button:disabled{opacity:.5;cursor:default}
+button.d{background:#fff;color:#1763b8;border:1px solid #1763b8}.rad{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;align-items:center}
+.bar{height:10px;border-radius:5px;background:#e3e8ef;overflow:hidden;margin:10px 0}.bar i{display:block;height:100%;width:0;background:#1763b8;transition:width .2s}
+.err{color:#b3261e}.ok{color:#0b7a4b;font-weight:600}[hidden]{display:none!important}ul{margin:6px 0 0;padding-left:20px}
+.pod{margin-left:27px}
+.ed{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px}@media(max-width:760px){.ed{grid-template-columns:1fr}}
+.lst{list-style:none;margin:8px 0 0;padding:0;border:1px solid #d9e0ea;border-radius:8px;max-height:60vh;overflow:auto;background:#fff}
+.lst li{display:flex;align-items:center;gap:8px;padding:5px 8px;border-bottom:1px solid #eef1f5;cursor:pointer;font-size:.95rem}
+.lst li:last-child{border-bottom:0}.lst li.sel{background:#e8f0fb}.lst li.zn{background:#f6f7f9;font-weight:600}.lst li.drag{opacity:.4}.lst li.vc{color:#a0aab8;font-style:italic;padding-top:2px;padding-bottom:2px}.lst li.nad{box-shadow:inset 0 3px 0 #1763b8}.lst li.nadp{box-shadow:inset 0 -3px 0 #1763b8}body.tahne,body.tahne .lst li{cursor:grabbing;user-select:none}
+.lst .c{color:#8a95a5;width:2.6em;text-align:right;font-variant-numeric:tabular-nums}.lst .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lst .o{color:#8a95a5;font-size:.82rem;margin-left:6px}.lst .x{color:#b3261e;font-size:.82rem;margin-left:6px}
+.ib{background:none;border:0;color:#1763b8;padding:2px 6px;font-size:1rem;border-radius:5px}.ib:hover{background:#e3e8ef}.h{cursor:grab;color:#a0aab8;user-select:none}
+.rad .s2{flex:1;min-width:180px}.bar2{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.var{background:#fff7e0;border:1px solid #f0d58a;border-radius:7px;padding:8px 10px;font-size:.9rem;margin-top:10px}
+.fs2{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:900px){.fs2{grid-template-columns:1fr}}.fsl{max-height:55vh;min-height:240px}.fsl .v2{color:#8a95a5;font-size:.8rem;margin-left:8px;white-space:nowrap}
+.txt{width:100%;min-height:420px;font:13px/1.45 Consolas,"DejaVu Sans Mono",monospace;border:1px solid #b6c1d1;border-radius:6px;padding:10px;margin-top:8px;background:#fff;color:#17202e}
+.obr{margin-top:8px;min-height:140px;display:flex;align-items:center;justify-content:center;border:1px solid #b6c1d1;border-radius:6px;padding:12px;background:#fff conic-gradient(#e8ecf2 25%,#fff 0 50%,#e8ecf2 0 75%,#fff 0) 0 0/16px 16px}.obr.tm{background:#17202e conic-gradient(#222d3d 25%,#17202e 0 50%,#222d3d 0 75%,#17202e 0) 0 0/16px 16px}#obi{max-width:100%;max-height:68vh}
+.ov{position:fixed;inset:0;background:rgba(23,32,46,.35);display:flex;align-items:center;justify-content:center;z-index:9;padding:20px}.ovk{background:#fff;border-radius:10px;padding:18px 20px;width:min(1000px,100%);max-height:94vh;overflow:auto}
+#tm{height:440px;background:#1e1e1e;border-radius:8px;padding:6px;margin-top:10px}
+.obsah>[data-view].plny{max-width:none}
+.fsk{padding:16px 18px}.fstit{display:flex;gap:14px;align-items:baseline;flex-wrap:wrap;margin-bottom:10px}.fstit h2{margin:0}.fstit .s{font-size:.86rem}
+.fs2{display:grid;grid-template-columns:minmax(0,1fr) 52px minmax(0,1fr);gap:10px;align-items:stretch}
+@media(max-width:820px){.fs2{grid-template-columns:minmax(0,1fr)}.fsmid{flex-direction:row!important;justify-content:center}}
+.fsp{display:flex;flex-direction:column;min-width:0;border:1px solid #d3dbe6;border-radius:10px;background:#f8fafd;padding:10px}
+.fsh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:0 2px 6px}.fsh b{font-size:1rem}.fsn{font-size:.8rem}
+.fscesta{display:flex;gap:4px;align-items:center}.fscesta input{flex:1;min-width:0;padding:6px 9px;font:13px/1.4 Consolas,"DejaVu Sans Mono",monospace}
+.fsnast{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 6px}
+button.m{background:#fff;color:#1d3554;border:1px solid #c3cfde;padding:4px 10px;font-size:.85rem;font-weight:500;border-radius:6px}button.m:hover:not(:disabled){background:#eef4fc;border-color:#1663c7}
+button.mx{color:#a1260f}button.mx:hover:not(:disabled){background:#fdecea;border-color:#b42318}
+.fsmid{display:flex;flex-direction:column;justify-content:center;gap:12px}.fsmid button{font-size:1.4rem;padding:8px 0;line-height:1}
+.fshl,.fsl li{display:grid;grid-template-columns:22px 22px minmax(0,1fr) 78px 128px;gap:6px;align-items:center}
+.fshl{font-size:.75rem;color:#66758a;padding:0 9px 3px;text-transform:uppercase;letter-spacing:.03em}.fshl span:first-child{grid-column:span 2}.fshl span:nth-child(3),.fshl span:nth-child(4){text-align:right}
+.fsl{flex:none;margin:0;height:calc(100vh - 320px);min-height:240px;max-height:none!important;overflow:auto;background:#fff}
+.fsl li{padding:3px 9px;font-size:.92rem}.fsl li .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fsl li .v2{margin:0;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.fsl li.x,.fsl li.s{display:block}
+.slr{display:flex;gap:12px;align-items:center;padding:9px 0;border-bottom:1px solid #edf1f6}.slr:last-child{border-bottom:0}.slr b{min-width:58px}.slr .si{flex:1}
+.slr .tag{font-size:.75rem;font-weight:600;padding:2px 8px;border-radius:10px;background:#e2f5ea;color:#08703f}.slr .tag.pr{background:#eef1f5;color:#566377}
+/* ── vzhled 28. 11. 2026: tmavý panel, světlý obsah, vysoký kontrast ── */
+body{background:#e9edf3;font-size:15.5px}
+nav{background:#101a29;border-right:0;color:#dbe3ee;padding:20px 12px;box-shadow:2px 0 10px rgba(10,20,35,.18)}
+nav .logo{display:flex;gap:11px;align-items:center;padding:2px 8px 22px}
+nav .logo i{flex:none;width:40px;height:40px;border-radius:10px;background:linear-gradient(135deg,#2f8cff,#1450a8);color:#fff;font:700 1.05rem/40px "Segoe UI",Arial,sans-serif;text-align:center;font-style:normal;letter-spacing:.5px}
+nav .logo b{font-size:1.15rem;color:#fff}nav .logo small{color:#8fa1b8!important;font-size:.78rem;line-height:1.35}
+nav a{color:#d3dce8;padding:9px 12px;border-radius:8px;border-left:3px solid transparent;font-size:.97rem}
+nav a:hover{background:#1a2840;color:#fff}
+nav a.on{background:#1e3352;color:#fff;border-left-color:#4da3ff;font-weight:600}
+nav a.dis{color:#5f6f86}
+nav #navbox{border-top:1px solid #22324a;color:#9fb0c6!important;display:flex;gap:8px;align-items:center}
+nav #navbox:before{content:"";width:9px;height:9px;border-radius:50%;background:#6b7a90;flex:none}
+nav #navbox.zap{color:#e6edf6!important}
+.dkd{border:1px solid #d9e0ea;border-radius:10px;margin-top:14px;overflow:hidden}.dkd.sys{background:#f8f9fb}
+.dkh{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;background:#f3f6fa;border-bottom:1px solid #e3e8ef}.dkh b{font-size:1.02rem}.dkh .sp{flex:1}
+.dkt{width:100%;border-collapse:collapse;font-size:.92rem}.dkt td,.dkt th{padding:7px 10px;border-bottom:1px solid #eef1f5;text-align:left;vertical-align:middle}.dkt th{font-size:.78rem;color:#5b6879;font-weight:600;text-transform:uppercase;letter-spacing:.03em}.dkt tr:last-child td{border-bottom:0}
+.dkt .ak{display:flex;flex-wrap:wrap;gap:5px;justify-content:flex-end}.dkt .mal{color:#5b6879;font-size:.82rem}
+.tag.sys{background:#eef1f5;color:#4f5d70}.tag.usb{background:#e6f1ff;color:#0d3a73}.tag.zl{background:#fff4d6;color:#7a5200}
+.dkf{border:1px solid #9cc3f5;background:#f4f9ff;border-radius:10px;padding:14px;margin-top:12px}.dkf h3{margin:0 0 8px;font-size:1rem}.dkf .rad{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:8px}.dkf label{font-size:.92rem}.dkf .var{color:#a1260f;font-weight:600}.dkf select,.dkf input[type=text]{width:auto;max-width:100%;padding:7px 10px}
+nav #navrst{display:flex;flex-wrap:wrap;gap:6px;padding:0 10px 4px}nav #navrst[hidden]{display:none}nav #navrst button{flex:1;min-width:0;padding:6px 8px;font-size:.8rem;background:#1a2840;color:#dbe3ee;border:1px solid #2c3f5c;border-radius:7px;cursor:pointer}
+nav #navrst #odp2{flex-basis:100%}nav #navrst button:hover{background:#24375a;color:#fff}nav #navrst button:disabled{opacity:.5;cursor:default}nav #rstz{width:100%;font-size:.78rem;color:#9fb0c6;line-height:1.35}nav #rstz.err{color:#ff9a8f}nav #rstz.ok{color:#7ee2a2;font-weight:400}nav #navbox.zap:before{background:#35c46a;box-shadow:0 0 0 3px rgba(53,196,106,.22)}
+.obsah{padding:30px 30px}
+.k{border:1px solid #d8dfe8;border-radius:12px;padding:20px 22px;box-shadow:0 1px 3px rgba(16,24,40,.06)}
+.k h2{font-size:1.12rem;color:#0f1b2c;margin-bottom:12px}
+/* SBALENI_ARCHIV_V1: rozklikávací sekce */
+details.rozb>summary{cursor:pointer;list-style:none;display:flex;align-items:baseline;gap:6px 12px;flex-wrap:wrap}details.rozb>summary::-webkit-details-marker{display:none}details.rozb>summary h2{margin:0}details.rozb>summary h2:before{content:"▸";display:inline-block;width:1.1em;color:#1763b8}details.rozb[open]>summary h2:before{content:"▾"}details.rozb>summary #acs{font-size:.9rem}details.rozb[open]>summary{margin-bottom:12px}details.rozb>summary:hover h2{color:#1763b8}
+small,.s{color:#4f5d70}label.p{color:#3f4c5e;font-weight:500}
+input[type=text],input[type=password],select,.txt{border-color:#b9c5d4;transition:border-color .15s,box-shadow .15s}
+input[type=text]:focus,input[type=password]:focus,select:focus,.txt:focus{outline:0;border-color:#2f7de1;box-shadow:0 0 0 3px rgba(47,125,225,.18)}
+button{background:#1663c7;font-size:.95rem;padding:9px 17px;transition:background .15s}button:hover:not(:disabled){background:#0f4fa3}
+button.d{background:#fff;color:#1557b0;border:1px solid #b7cbe6}button.d:hover:not(:disabled){background:#eef4fc;border-color:#1663c7}
+.ib{color:#1557b0}
+.bar{height:9px;background:#dfe5ee}.bar i{background:linear-gradient(90deg,#2f8cff,#1663c7)}
+.lst{border-color:#d3dbe6}.lst li{border-bottom-color:#edf1f6}.lst li:hover{background:#f3f7fc}.lst li.sel{background:#dbe9fb}
+.lst .c,.lst .o,.fsl .v2{color:#66758a}
+.ok{color:#08703f}.err{color:#b42318;font-weight:500}
+.var{background:#fff6dc;border-color:#ecc95b;color:#3d2f05}
+#akt{background:#e6f1ff;border-color:#9cc3f5;color:#0d3a73}
+.txt{background:#fbfcfe}
+</style></head><body><div class="app">
+<nav id="nav"><div class="logo"><i>E2</i><div><b>@NAZEV@</b><small class="s">Enigma2 · verze @VERZE@</small></div></div>
+<a data-v="prijimac" class="on">Přijímač</a><a data-v="upravy" class="dis">Ladění</a><a data-v="editor" class="dis">Editor kanálů</a><a data-v="soubory" class="dis">Soubory</a><a data-v="disky" class="dis">Disky</a><a data-v="baliky" class="dis">Pluginy a softcamy</a><a data-v="emu" class="dis">Emulátory</a><a data-v="image" class="dis">Image</a><a data-v="terminal" class="dis">Terminál</a><a data-v="program">O programu</a>
+<div id="navbox" class="s">Nepřipojeno</div><select id="jazyk" class="s2" data-nepreklad title="Jazyk / Jazyk" style="margin-top:8px;width:100%;font-size:.85rem;color:#17202e;background:#fff"></select><div id="navrst" hidden><button type="button" id="odp2" title="Odpojit od přijímače a začít v okně znovu">Odpojit</button><button type="button" id="rgui" title="Restart Enigmy – nastavení se nejdřív uloží">Restart GUI</button><button type="button" id="rbox" title="Restart celého přijímače – nastavení se nejdřív uloží">Restart přijímače</button><div id="rstz"></div></div></nav>
+<div class="obsah">
+<div id="akt" class="var" hidden><span id="akts"></span><button id="aktb" type="button">Aktualizovat</button></div>
+<div data-view="prijimac">
+<section class="k"><h2>Připojení k přijímači</h2>
+<div id="sez" class="s">Hledám přijímače v síti…</div><div class="rad"><button class="d" id="znovu" type="button">Hledat znovu</button></div>
+<label class="p" for="ip">IP adresa přijímače</label><input type="text" id="ip" placeholder="192.168.1.50" autocomplete="off">
+<label class="p" for="heslo">Heslo uživatele root (často je prázdné)</label><input type="password" id="heslo" autocomplete="off">
+<div class="rad"><button id="pri" type="button">Připojit</button><button class="d" id="odp" type="button" hidden>Odpojit</button><span id="pris" style="white-space:pre-line"></span></div>
+<div id="tel" class="var" hidden><b>Nastavit heslo root přes telnet</b><p class="s" style="margin:4px 0 0;font-size:.88rem">Po nahrání nového image root nemá heslo a SSH bez hesla nepustí. Program se přihlásí přes telnet, nastaví heslo a připojí se. Heslo si zapamatuj – budeš ho zadávat i příště.</p>
+<label class="p" for="tnh">Nové heslo root</label><input type="password" id="tnh" autocomplete="new-password">
+<label class="p" for="tnh2">Nové heslo znovu</label><input type="password" id="tnh2" autocomplete="new-password">
+<div class="rad"><button id="tnb" type="button">Nastavit heslo a připojit</button><span id="tnz"></span></div></div>
+<div id="hzn" class="var" hidden></div></section>
+<section class="k" id="pp" hidden><h2>Přehled přijímače</h2><div class="rad" style="margin:0 0 8px"><button class="d" id="ppg" type="button">Restartovat GUI</button><span id="ppgz"></span></div><div id="pnov" class="var" hidden></div><div id="klnab" class="var" hidden style="margin:0 0 10px"><b>Uložit do přijímače klíč tohoto počítače?</b><p style="margin:4px 0 6px">Program se pak k přijímači připojí i bez hesla – kdyby se heslo root zapomnělo nebo změnilo, nebude ho potřeba řešit. Klíč zůstává jen v tomto počítači a v přijímači, kdykoliv ho odebereš v sekci Heslo root a klíč.</p><div class="rad"><button id="klnu" type="button">Uložit klíč</button><button class="d" id="klnn" type="button">Teď ne</button><span id="klnz"></span></div></div><div id="ppi"></div><div class="nepd"></div><div id="pps" style="margin-top:6px"></div><div id="ppz" style="margin-top:8px"></div></section>
+<section class="k" id="pom" hidden><h2>Pomocník E2 Studia v přijímači</h2><p class="s" style="margin:0 0 6px;font-size:.9rem">Malý plugin, přes který program ovládá Enigmu přímo: Fast Scan proběhne hned bez uspání přijímače (asi 30 s), přehledy se po úpravách načtou okamžitě, nepotřebuje webové rozhraní. Nic neposlouchá na síti. Instalace jednou restartuje GUI.</p>
+<div id="poms" class="s">Zjišťuji…</div><div class="rad"><button id="pomi" type="button" hidden>Nainstalovat pomocníka</button><button class="d" id="pomo" type="button" hidden>Odebrat</button><span id="pomz"></span></div></section>
+
+<section class="k" id="phs" hidden><h2>Heslo root a klíč</h2><div id="kls" class="s" style="font-size:.9rem"></div><div class="rad" style="margin:4px 0 12px"><button id="klb" type="button" hidden>Uložit klíč do přijímače</button><button class="d" id="klo" type="button" hidden>Odebrat klíč z přijímače</button><span id="klz"></span></div><p class="s" style="margin:0 0 6px;font-size:.9rem">Změna hesla, kterým se k přijímači přihlašuje tento program, FTP/SFTP i webové rozhraní.</p>
+<label class="p" for="phst">Současné heslo</label><input type="password" id="phst" autocomplete="current-password">
+<label class="p" for="phn1">Nové heslo</label><input type="password" id="phn1" autocomplete="new-password">
+<label class="p" for="phn2">Nové heslo znovu</label><input type="password" id="phn2" autocomplete="new-password">
+<div class="rad"><button id="phb" type="button">Změnit heslo</button><span id="phz"></span></div></section>
+<section class="k" id="pins" hidden><h2>Rodičovský zámek a PIN nastavení</h2><p class="s" style="margin:0 0 6px;font-size:.9rem">Enigma má jeden PIN, ale dva zámky, které se zapínají zvlášť: zámek kanálů a zámek menu. U zámku menu vybereš, které části menu PIN chtějí – třeba jen Nastavení, aby nikdo nic nepřenastavil, a kanály zůstanou volné. Změna na chvíli restartuje GUI.</p>
+<div id="pinst" class="s">Zjišťuji…</div><div class="rad" style="margin-top:6px"><button class="d" id="pinu" type="button" hidden>Ukázat PIN</button><button class="d" id="pinv" type="button" hidden>Vypnout zámky a smazat PIN</button></div>
+<label class="v" style="margin:8px 0 2px"><input type="checkbox" id="pinkk"> Zamknout kanály (rodičovský zámek kanálů a buketů)</label>
+<label class="v" style="margin:2px 0"><input type="checkbox" id="pinkn"> Zamknout menu – PIN chtějí tyto části:</label><div id="pinsk" style="margin:0 0 4px 24px;display:flex;flex-wrap:wrap;gap:2px 16px"></div>
+<label class="p" for="pinn">Nový PIN (4 číslice; prázdné = ponechat současný)</label><input type="text" id="pinn" inputmode="numeric" maxlength="4" autocomplete="off" style="max-width:9em">
+<div class="rad"><button id="pinb" type="button">Uložit zámky a PIN</button><span id="pinz"></span></div></section>
+<section class="k" id="pm" hidden><h2>Uvolnit vnitřní paměť</h2>
+<p class="s" style="margin:0 0 6px;font-size:.9rem">Pluginy a picony se přesunou na disk nebo USB a na původním místě zůstane odkaz. Nabízí se jen to, bez čeho přijímač vždy naběhne: když disk chybí, plugin se jen nenačte a kanály budou bez loga. Systém, skiny, systémové pluginy, OpenWebif a pluginy, které používá systém nebo skin (např. AutoTimer, MyMetrixLite), zůstávají ve vnitřní paměti. Každý přesun jde vrátit.</p>
+<div id="pmi" class="s"></div>
+<div class="bar2" style="margin-top:8px"><select id="pmd" class="s2" style="flex:1;min-width:200px;width:auto"></select><button id="pmv" type="button">Přesunout vše najednou</button><button class="d" id="pmg" type="button" hidden>Restartovat GUI</button></div>
+<div id="pmz" style="margin-top:8px"></div>
+<ul class="lst" id="pml" style="max-height:50vh;margin-top:8px"></ul></section>
+</div>
+<div data-view="upravy" hidden><div id="volby" hidden style="display:grid;gap:18px">
+<section class="k" id="tun" hidden><h2>Tunery a družice</h2><p class="s" style="margin:0 0 6px;font-size:.9rem">Jako Nastavení → Tunery v přijímači (jednoduchý režim): která družice je na kterém vstupu přepínače DiSEqC, u kabelového a pozemního tuneru režim, napájení antény a oblast či poskytovatel. Uložení na chvíli restartuje GUI. Tunery nastavené v přijímači pokročile (motor, Unicable…) se tu jen ukážou.</p>
+<div id="tunl"></div><div class="rad"><button id="tunb" type="button">Uložit nastavení tunerů</button><span id="tunz"></span></div></section>
+<section class="k" id="hl"><h2>Automatické hledání kanálů</h2><p class="s" style="margin:0 0 6px;font-size:.9rem">Jako Nastavení → Hledání kanálů → Automatické hledání v přijímači: projde družice, pozemní oblast a kabelového poskytovatele podle nastavení tunerů (Ladění → Tunery a družice). Nové kanály se přidají k naladěným, sledování se na dobu hledání přeruší.</p>
+<div id="hlpv" hidden style="margin-bottom:8px"></div><div id="hlp" class="s">Načítám, co přijímač nabízí…</div>
+<div id="hlv" hidden>
+<label class="p" for="hlsm">Před hledáním smazat naladěné kanály</label><select id="hlsm" class="s2" style="width:auto"><option value="no">Ne – nové kanály se přidají (doporučeno)</option><option value="yes_hold_feeds">Ano, kromě kanálů z ostatních tunerů / feedů</option><option value="yes">Ano, smazat všechny</option></select>
+<label class="v" style="margin-top:8px"><input type="checkbox" id="hlsi" checked><span>Hledat i v síti (Network scan) – najde i transpondéry, které v seznamu přijímače chybí</span></label>
+<div class="rad"><button id="hlb" type="button">Spustit hledání</button><span id="hlz"></span></div>
+<div id="hlpr" hidden style="margin-top:8px"><div class="bar"><i id="hlpc"></i></div><div id="hlt" class="s" style="margin-top:4px"></div></div>
+<p class="s" style="font-size:.85rem;margin:6px 0 0">Před hledáním se seznam kanálů a přehledy uloží do /etc/enigma2/.zaloha-pred-hledanim.tar.gz (jen poslední).</p></div></section>
+<section class="k"><h2>Fast Scan</h2>
+<div id="fspv" hidden style="margin-bottom:10px"></div><div id="fsb" hidden><label class="v"><input type="checkbox" id="fs" checked><span><b>Spustit Fast Scan</b><br><small>Přijímač se na každého poskytovatele asi na 3 minuty uspí a sledování se přeruší. Pak se sám probudí.</small></span></label>
+<div class="pod" id="fsp" style="margin-bottom:12px">
+<label class="p">Poskytovatel (jen družice, které přijímač má) – šipkami pořadí skenování i přehledů v přijímači</label>
+<div id="fsl"></div>
+<div id="fstub"><label class="p" for="fstu">Přednostní tuner (když družici poskytovatele nevidí, vezme se jiný)</label><select id="fstu"></select></div>
+<label class="p">Volby</label>
+<label class="v" id="fshdl" hidden><input type="checkbox" id="fshd"><span>HD list (jen u poskytovatelů, kteří ho mají)</span></label>
+<label class="v"><input type="checkbox" id="fsci"><span>Číslování kanálů podle Fast Scanu</span></label>
+<label class="v"><input type="checkbox" id="fsna"><span>Názvy kanálů podle Fast Scanu</span></label>
+<label class="v"><input type="checkbox" id="fsra"><span>Samostatný přehled rádií</span></label>
+<p class="s" style="margin:6px 0 0;font-size:.88rem">Stejné volby jako v menu Fast Scan přijímače. Přepíše se jen přehled zaškrtnutého poskytovatele. Při víc poskytovatelích se jejich přehledy dají v přijímači nahoru v tomto pořadí.</p></div></div>
+<div id="fib" hidden><label class="v"><input type="checkbox" id="fi" checked><span><b>Doinstalovat Fast Scan</b><br><small>Přijímač ho nemá. Nainstaluje se, nastaví a jednou spustí. GUI se restartuje a sledování se asi na 5 minut přeruší.</small></span></label>
+<div class="pod" style="margin-bottom:12px"><label class="p" for="fip">Seznam kanálů</label><select id="fip"><option value="cz">CANAL+ Česko</option><option value="sk">CANAL+ Slovensko</option></select></div></div>
+<p id="fin" class="s" hidden style="margin:0 0 12px"></p>
+<label class="v"><input type="checkbox" id="na"><span><b>Přejmenovat Skylink na CANAL+</b><br><small id="nas"></small></span></label>
+<div class="pod" id="nap"><label class="p" for="cz">Název českého přehledu</label><input type="text" id="cz" value="CANAL+ Česko" maxlength="40"><label class="p" for="sk">Název slovenského přehledu</label><input type="text" id="sk" value="CANAL+ Slovensko" maxlength="40"></div>
+
+<div class="rad"><button id="sp" type="button">Spustit</button></div></section>
+<section class="k" id="pr" hidden><div id="kr"></div><div class="bar"><i id="pc"></i></div><ul id="lo"></ul><div id="vy"></div></section>
+<section class="k"><h2>Vrátit zpět</h2><div class="rad" style="margin-top:0"><button class="d" id="z1" type="button">Vrátit názvy Skylink</button></div><div id="zv" style="margin-top:10px"></div></section>
+</div></div>
+<div data-view="editor" class="siroky" hidden>
+<section class="k"><h2>Editor kanálů</h2>
+<div class="bar2"><label class="v"><input type="radio" name="edd" value="tv" checked> Televize</label><label class="v"><input type="radio" name="edd" value="radio"> Rádio</label>
+<select id="edp" class="s2" style="flex:1;min-width:220px"></select></div>
+<div class="bar2" style="margin-top:10px"><button class="d" id="edn" type="button">Nový přehled</button><button class="d" id="edx" type="button">Smazat přehled</button><button class="d" id="edo" type="button">Pořadí přehledů</button><button class="d" id="edz" type="button">Vrátit úpravy</button><button class="d" id="edkk" type="button">Zkontrolovat všechny přehledy</button><button class="d" id="pzb" type="button">Porovnat s jiným přijímačem</button></div>
+<div id="edkr" class="var" hidden style="background:#fff;border-color:#d9e0ea"></div>
+<div id="pz" hidden class="var" style="background:#fff;border-color:#d9e0ea"><b>Porovnat s jiným přijímačem</b> – přehledy tohoto a druhého přijímače vedle sebe. Rozdílný přehled převezmeš sem, nebo pošleš do druhého přijímače (cílový přehled se přepíše celý, předtím se zazálohují všechny přehledy). Místo druhého přijímače jde vybrat i uložená záloha – ZIP se seznamem kanálů nebo záloha nastavení přijímače (tar.gz).
+<div class="bar2" style="margin-top:8px"><input type="text" id="pzip" list="pzl" placeholder="IP druhého přijímače" style="width:200px" autocomplete="off"><datalist id="pzl"></datalist><input type="password" id="pzh" placeholder="Heslo root (často prázdné)" style="width:210px" autocomplete="off"><button id="pzp" type="button">Připojit a porovnat</button><input type="file" id="pzf" hidden><button class="d" id="pzzf" type="button">Porovnat se zálohou z počítače…</button><button class="d" id="pzo" type="button" hidden>Odpojit</button><button class="d" id="pzz" type="button">Zavřít</button></div>
+<div class="bar2" style="margin-top:6px"><span id="pzs" class="s"></span><label class="v" id="pzsl" hidden style="font-size:.88rem"><input type="checkbox" id="pzst"><span>Ukázat i stejné přehledy</span></label></div>
+<ul class="lst" id="pzv" hidden style="max-height:55vh"></ul></div>
+<div class="bar2" style="margin-top:10px"><button class="d" id="edzp" type="button">Uložit seznam do počítače (ZIP)</button><input type="file" id="edof" accept=".zip" hidden><button class="d" id="edob" type="button">Obnovit z počítače…</button><button class="d" id="edov" type="button">Vrátit obnovu</button></div>
+<div id="edor" hidden class="var" style="background:#fff;border-color:#d9e0ea"><b>Pořadí přehledů</b> – přetáhni nebo použij šipky.<ul class="lst" id="edol"></ul><div class="rad"><button id="edos" type="button">Uložit pořadí</button><button class="d" id="edoz" type="button">Zavřít</button></div></div>
+<div id="edw" hidden>
+<label class="p" for="edjm">Název přehledu</label><input type="text" id="edjm" maxlength="60">
+<div id="edfs" class="var" hidden>Tento přehled vytváří Fast Scan. Při dalším Fast Scanu se přepíše a úpravy zmizí. Trvalé úpravy dělej ve vlastním přehledu (Nový přehled a přidat kanály).</div>
+<div class="ed" style="margin-top:12px"><div>
+<div class="bar2"><b id="edpo"></b><span class="s" style="font-size:.85rem">Klikni pro výběr (Ctrl+klik přidá, Shift+klik rozsah). Přesun: podrž myš na kanálu a táhni – s výběrem se přesune celý výběr; nebo šipky.</span></div>
+<div class="bar2" style="margin-top:6px"><select id="edsr" class="s2" style="flex:1;min-width:170px;width:auto"><option value="">Seřadit…</option><option value="az">Podle názvu A–Z</option><option value="za">Podle názvu Z–A</option><option value="posk">Podle poskytovatele</option><option value="poz">Podle družice</option></select><select id="edkc" class="s2" style="flex:1;min-width:170px;width:auto"><option value="">Kopírovat vybrané do…</option></select><button class="d" id="edxv" type="button">Odebrat vybrané</button><button class="d" id="edpc" type="button">Picon kanálu…</button></div>
+<div id="edch" class="var" hidden></div>
+<label class="v" id="edvcl" hidden style="font-size:.88rem"><input type="checkbox" id="edvc"><span>Ukázat volná čísla (<span id="edvcn"></span>) – skryté položky, kterými Fast Scan drží číslování kanálů jako Skylink</span></label>
+<ul class="lst" id="edl"></ul></div>
+<div><b>Přidat kanál</b>
+<select id="edzd" class="s2" style="margin-top:8px;width:100%"><option value="">Ze všech naladěných kanálů</option></select>
+<input type="text" id="edq" placeholder="Hledat název nebo poskytovatele" style="margin-top:8px" autocomplete="off">
+<ul class="lst" id="edh" style="max-height:44vh"></ul>
+<div class="rad"><button class="d" id="edpv" type="button" hidden>Přidat všechny zobrazené</button><button class="d" id="edm" type="button">Přidat oddělovač</button></div>
+<p class="s" style="font-size:.85rem;margin:8px 0 0">Kanál se vloží pod vybraný řádek, jinak na konec.</p></div></div>
+<div class="rad"><button id="edu" type="button">Uložit do přijímače</button><button class="d" id="edr" type="button">Zahodit změny</button><span id="eds"></span></div>
+<p class="s" style="font-size:.85rem;margin:6px 0 0">Před první změnou po připojení se všechny přehledy zazálohují (drží se jen poslední záloha). „Vrátit úpravy“ vrátí přehledy do stavu před touto první změnou. Uložený ZIP (lamedb, přehledy, satellites.xml) jde obnovit tady, nahrát do jiného přijímače nebo otevřít v jiném editoru; obnova přijme i balíčky seznamů kanálů (Vhannibal, Morpheus…). Před obnovou se současný seznam zazálohuje, „Vrátit obnovu“ ho vrátí.</p>
+</div></section>
+<section class="k" id="pik"><h2>Picony</h2>
+<div id="pnov2" class="var" hidden></div>
+<input type="checkbox" id="pi" hidden><p class="s" id="pis" style="margin:0 0 6px">Načítám nabídku…</p>
+<div class="pod" id="pip">
+<label class="p" for="styl">Styl</label><select id="styl"></select>
+<label class="p" for="roz">Velikost</label><select id="roz"></select>
+<label class="p" for="dir">Složka piconů v přijímači</label><select id="dir"></select>
+<label class="p">Které picony</label>
+<label class="v"><input type="radio" name="rozsah" value="moje" id="r2" checked><span>Jen naladěné kanály (šetří místo) – všechny kanály, které přijímač má naladěné, i ty mimo přehledy (výběr podle satelitu či poskytovatele)</span></label>
+<label class="v"><input type="radio" name="rozsah" value="vse" id="r1"><span>Všechny (kolem 23 000 kanálů, potřebuje disk nebo USB)</span></label>
+<label class="v"><input type="checkbox" id="zal" checked><span>Nejdřív zálohovat současné picony (dělá se jen poprvé)</span></label>
+<p class="s" style="margin:8px 0 0">Stávající picony se nesmažou. Přepíší se jen ty, které jsou v novém balíku.</p></div>
+<div class="rad"><button id="spp" type="button">Aktualizovat picony</button><button class="d" id="z2" type="button">Obnovit původní picony</button></div><div id="vy2" style="margin-top:8px"></div><div id="prpi"></div></section>
+</div>
+<div id="edpi" class="ov" hidden><div class="ovk"><b id="edpin"></b>
+<div style="margin:10px 0;background:#2b3240;padding:12px;text-align:center;border-radius:6px;min-height:80px"><img id="edpim" alt="" style="max-width:100%;max-height:220px"><div id="edpib" style="color:#c9d2de"></div></div>
+<input type="file" id="edpif" accept="image/png,image/jpeg" hidden>
+<div class="rad"><button id="edpiv" type="button">Vybrat obrázek z počítače…</button><button class="d" id="edpis" type="button">Odebrat vlastní picon</button><button class="d" id="edpiz" type="button">Zavřít</button></div><div id="edpiz2" style="margin-top:8px"></div>
+<p class="s" style="font-size:.85rem;margin:8px 0 0">PNG nebo JPG se zmenší na velikost piconů v přijímači (poměr stran zůstane, okraj průhledný) a uloží se jen pro tento kanál. Aktualizace piconů ho nepřepíše.</p></div></div>
+<div data-view="soubory" class="plny" hidden>
+<section class="k fsk"><div class="fstit"><h2>Soubory</h2><span class="s">Zaškrtni a kopíruj šipkami mezi panely. Dvojklik otevře složku, textový soubor k úpravě nebo obrázek v náhledu (šipkami ← → listuješ).</span></div>
+<div class="fs2">
+<div class="fsp" id="fsL"><div class="fsh"><b>Počítač</b><span class="fsn s"></span></div>
+<div class="fscesta"><button class="ib" data-a="nahoru" title="O složku výš" type="button">↑</button><input type="text" class="fsc" spellcheck="false"><button class="ib" data-a="obnov" title="Obnovit" type="button">⟳</button></div>
+<div class="fsnast"><button class="m" data-a="upravit" type="button" title="Text se otevře k úpravě, obrázek v náhledu">Otevřít</button><button class="m" data-a="prejm" type="button">Přejmenovat</button><button class="m" data-a="slozka" type="button">Nová složka</button><button class="m mx" data-a="smaz" type="button">Smazat</button></div>
+<div class="fshl"><span></span><span>Název</span><span>Velikost</span><span>Změněno</span></div><ul class="lst fsl"></ul></div>
+<div class="fsmid"><button id="fsKopR" type="button" title="Kopírovat vybrané z počítače do přijímače">→</button><button id="fsKopL" type="button" title="Kopírovat vybrané z přijímače do počítače">←</button></div>
+<div class="fsp" id="fsR"><div class="fsh"><b>Přijímač</b><span class="fsn s"></span></div>
+<div class="fscesta"><button class="ib" data-a="nahoru" title="O složku výš" type="button">↑</button><input type="text" class="fsc" spellcheck="false"><button class="ib" data-a="obnov" title="Obnovit" type="button">⟳</button></div>
+<div class="fsnast"><button class="m" data-a="upravit" type="button" title="Text se otevře k úpravě, obrázek v náhledu">Otevřít</button><button class="m" data-a="prejm" type="button">Přejmenovat</button><button class="m" data-a="slozka" type="button">Nová složka</button><button class="m mx" data-a="smaz" type="button">Smazat</button></div>
+<div class="fshl"><span></span><span>Název</span><span>Velikost</span><span>Změněno</span></div><ul class="lst fsl"></ul></div>
+</div>
+<div id="fspr" hidden style="margin-top:10px"><div id="fspk" class="s"></div><div class="bar"><i id="fspc"></i></div><button class="d" id="fspz" type="button">Zrušit</button></div>
+<div id="fsz" style="margin-top:8px"></div></section>
+</div>
+<div data-view="disky" class="siroky" hidden>
+<section class="k"><h2>Disky</h2>
+<div class="s">Disky a USB flashky v přijímači: připojení, odpojení, připojení po startu, formátování, kontrola a stav disku. Systémovou paměť, ze které přijímač startuje, program jen ukáže.</div>
+<div class="bar2" style="margin-top:10px"><button class="m" id="dkn" type="button">Načíst znovu</button></div>
+<div id="dkpr" hidden style="margin-top:10px"><div id="dkk" class="s"></div><div class="bar"><i id="dkp"></i></div></div>
+<div id="dkz" style="margin-top:8px"></div>
+<div id="dkf" class="dkf" hidden></div>
+<div id="dkl"></div></section></div>
+<div data-view="baliky" class="siroky" hidden>
+<section class="k"><h2>Softcamy</h2><div id="bsi" class="s">Načítám…</div>
+<div class="bar2" style="margin-top:10px"><select id="bsc" style="flex:1;min-width:200px"></select><button class="d" id="bsa" type="button">Přepnout na vybraný</button><button class="d" id="bsr" type="button">Restartovat softcam</button></div>
+<div class="bar2" style="margin-top:10px"><button class="d" id="bsf" type="button" hidden>Nainstalovat softcam feed</button><span class="s" id="bsfs" style="font-size:.85rem"></span></div></section>
+<section class="k"><details class="rozb" id="acd"><summary><h2>Archiv CZSK</h2><span id="acs" class="s">Načítám…</span></summary>
+<label class="v" style="margin-top:8px"><input type="checkbox" id="aca"><span><b>Archiv CZSK</b> <small id="aca2"></small><br><small>Plugin pro CZ/SK video archivy (github.com/archivczsk). Další aktualizace si pak hlídá sám.</small></span></label>
+<label class="v"><input type="checkbox" id="acsv"><span><b>ServiceApp + exteplayer3</b> <small id="acsv2"></small><br><small>Doporučeno – jiný přehrávač (exteplayer3/gstplayer) pro streamy, které vestavěný nepřehraje.</small></span></label>
+<label class="v"><input type="checkbox" id="acsu"><span><b>SubsSupport</b> <small id="acsu2"></small><br><small>Doporučeno – titulky ve filmech.</small></span></label>
+<label class="v"><input type="checkbox" id="acex"><span><b>Vylepšený exteplayer3</b> <small id="acex2"></small><br><small>Pro MPEG-DASH a DRM (<a href="https://github.com/skyjet18/exteplayer3/releases/latest" target="_blank" rel="noopener">stáhnout z github.com/skyjet18/exteplayer3</a>, verze podle procesoru přijímače). Nahradí exteplayer3 z feedu. Archiv CZSK ho umí nabídnout i sám.</small></span></label>
+<label class="v"><input type="checkbox" id="accu"><span><b>curl</b> <small id="accu2"></small><br><small>Jen pro ruční instalaci z návodu, program ho nepotřebuje.</small></span></label>
+<label class="v"><input type="checkbox" id="acr" checked><span>Po instalaci restartovat GUI</span></label>
+<div class="rad"><button id="acb" type="button">Nainstalovat vybrané</button></div>
+<div id="apr" hidden style="margin-top:10px"><div id="apk"></div><div class="bar"><i id="apc"></i></div><ul id="apl" class="s" style="font-size:.85rem;max-height:220px;overflow:auto"></ul><div id="apv"></div></div></details></section>
+<section class="k"><h2>Pluginy a balíčky z feedu</h2>
+<div class="bar2"><input type="text" id="bq" placeholder="Hledat (např. epg, oscam, iptv)" style="flex:2;min-width:200px" autocomplete="off"><select id="bd" style="flex:1;min-width:150px"><option value="pluginy">Pluginy</option><option value="softcamy">Softcamy</option><option value="nainstalovane">Nainstalované</option><option value="vse">Vše</option></select><select id="bk" style="flex:1;min-width:170px" title="Kategorie pluginů"><option value="">Všechny kategorie</option></select></div>
+<div class="bar2" style="margin-top:8px"><button class="d" id="bu" type="button">Načíst feed znovu (opkg update)</button><button class="d" id="bg" type="button">Restartovat GUI</button><span id="bn" class="s" style="font-size:.85rem"></span></div>
+<ul class="lst" id="bl" style="max-height:50vh"></ul>
+<div class="rad"><button id="bi" type="button">Instalovat vybrané</button><button class="d" id="bo" type="button">Odinstalovat vybrané</button></div>
+<div id="bpr" hidden style="margin-top:10px"><div id="bpk"></div><div class="bar"><i id="bpc"></i></div><ul id="bpl" class="s" style="font-size:.85rem;max-height:220px;overflow:auto"></ul><div id="bpv"></div></div></section>
+<section class="k"><h2>Nahrát emulátor nebo balík z počítače</h2><p class="s" style="margin:0;font-size:.9rem">Program (např. oscam, ncam) se uloží do /usr/bin – když tam už je, původní se zazálohuje. Soubor .ipk se nainstaluje. Program musí být pro procesor přijímače, jinak ho nenahraju.</p>
+<div class="rad"><input type="file" id="bf" hidden><button id="bfn" type="button">Vybrat soubor a nahrát…</button></div><div id="bfz" style="margin-top:8px"></div>
+<div id="bnl" style="margin-top:10px"></div></section>
+</div>
+<div data-view="emu" class="siroky" hidden>
+<section class="k"><h2>Stav softcamu</h2><div id="ess" class="s">Načítám…</div>
+<div class="rad"><button class="d" id="esob" type="button">Obnovit</button><button class="d" id="esrs" type="button">Restartovat softcam</button><span id="esz"></span></div>
+<div id="esc" style="margin-top:8px;max-height:50vh;overflow:auto"></div></section>
+<section class="k"><h2>Nastavení emulátorů</h2>
+<div class="bar2"><select id="eds2" style="flex:1;min-width:220px"></select><button class="d" id="eobn" type="button">Obnovit</button><button class="d" id="erst" type="button">Restartovat softcam</button><button class="d" id="elog" type="button">Zobrazit log</button></div>
+<div class="rad" style="margin-top:10px"><button class="d" id="ezal" type="button">Uložit nastavení do počítače (ZIP)</button><input type="file" id="eobf" accept=".zip,.rar,.tar,.gz,.tgz,.bz2,.tbz2" hidden><button class="d" id="eobb" type="button">Načíst zálohu z počítače…</button><select id="ezp" class="s2" style="width:auto;min-width:200px"><option value="">Záloha v přijímači…</option></select><span id="eobz"></span></div>
+<p class="s" style="margin:6px 0 0;font-size:.85rem">Obnova emulátorů ze zálohy v počítači nebo na disku přijímače. Umí: zálohu z E2 Studia (softcam-….zip), zálohu nastavení přijímače (Backup Manager, AutoBackup: enigma2settingsbackup.tar.gz, .tar, .tgz), zálohu celého image (.zip s rootfs.tar.bz2, do 2 GB), RAR a obyčejný ZIP se soubory OSCamu/CCcamu. Vezme z ní jen nastavení, programy a balíky emulátorů – po načtení vybereš, co obnovit. Neumí .7z, .tar.xz a image UBI (rootfs.ubi, .nfi).</p>
+<div id="ezn" hidden style="margin-top:10px;padding:10px 12px;border:1px solid #d5dbe5;border-radius:8px"><b id="eznj"></b><p class="s" style="margin:4px 0 6px;font-size:.88rem">Zaškrtni emulátory nebo jednotlivé soubory, které chceš obnovit.</p>
+<div id="eznb"></div><p id="eznp" class="s" style="margin:6px 0 0;font-size:.85rem"></p>
+<div class="rad" style="margin-top:8px"><label class="s" for="eobc" style="font-size:.88rem">Nastavení obnovit do</label><select id="eobc" class="s2" style="width:auto;min-width:200px"></select><button id="ezo" type="button">Obnovit vybrané</button><button class="d" id="ezx" type="button">Zrušit</button></div></div>
+<p class="s" style="font-size:.85rem;margin:4px 0 0">Do ZIPu jdou všechny nalezené složky OSCamu/NCamu s plnou cestou. Obnova je vrátí na stejná místa (i do čerstvého image); přepsané soubory se předtím uloží jako .pred-e2studio.</p>
+<div id="esb" class="bar2" style="margin-top:10px"></div>
+<div id="eedw" hidden style="margin-top:12px"><b id="eedn"></b><textarea id="eedt" spellcheck="false" class="txt"></textarea>
+<div class="rad"><button id="eedu" type="button">Uložit</button><button class="d" id="eedv" type="button">Vrátit původní</button><button class="d" id="eeds" type="button">Smazat soubor</button><span id="eedz"></span></div>
+<p class="s" style="font-size:.85rem;margin:6px 0 0">Před první změnou se původní soubor uloží jako .pred-e2studio. Změny se projeví po restartu softcamu.</p></div>
+<pre id="elogt" hidden class="txt" style="white-space:pre-wrap;overflow:auto;max-height:60vh"></pre></section>
+<section class="k" id="pvk"><h2>Převod mezi emulátory</h2>
+<p class="s" style="margin:0 0 6px;font-size:.9rem">Převede spojení na servery a uživatele mezi CCcam.cfg (C:, N:, L:, R:, F:), oscam/ncam.server, oscam/ncam.user a newcamd.list (mgcamd) – oběma směry. Formát zdroje se pozná sám.</p>
+<div class="bar2"><select id="pvs" style="flex:1;min-width:220px"><option value="">Načíst soubor z přijímače…</option></select><input type="file" id="pvf" hidden accept=".cfg,.server,.user,.list,.conf,.txt"><button class="d" id="pvfb" type="button">Načíst z počítače…</button></div>
+<textarea id="pvz" spellcheck="false" class="txt" style="min-height:180px" placeholder="Sem vlož řádky, např.&#10;C: server.cz 12000 jmeno heslo&#10;N: server.cz 15000 jmeno heslo 01 02 03 04 05 06 07 08 09 10 11 12 13 14&#10;nebo celé [reader] sekce z oscam.server" data-nepreklad></textarea>
+<div class="bar2" style="margin-top:10px"><label class="s" for="pvd" style="font-size:.88rem">Převést na</label><select id="pvd" style="width:auto;min-width:150px"><option>oscam.server</option><option>ncam.server</option><option>oscam.user</option><option>ncam.user</option><option>CCcam.cfg</option><option>newcamd.list</option></select>
+<label class="s" for="pvc" style="font-size:.88rem">do složky</label><select id="pvc" style="width:auto;flex:1;min-width:200px"></select></div>
+<div class="bar2" style="margin-top:8px"><label class="v" style="margin:0"><input type="checkbox" id="pvp" checked> Přidat k tomu, co v souboru už je (bez duplicit)</label></div>
+<div class="bar2" style="margin-top:8px;font-size:.88rem"><label class="s" for="pvg">Skupina (group)</label><input type="text" id="pvg" value="1" style="width:56px" inputmode="numeric"><label class="s" for="pvn">Odpojit po nečinnosti (s, 0 = ne)</label><input type="text" id="pvn" value="0" style="width:64px" inputmode="numeric"><label class="s" for="pvv">Verze CCcam</label><select id="pvv" style="width:auto"><option>2.3.2</option><option>2.3.0</option><option>2.2.1</option><option>2.1.4</option><option>2.0.11</option></select><label class="v" style="margin:0"><input type="checkbox" id="pvka" checked> CCcam keepalive</label></div>
+<div class="rad"><button id="pvb" type="button">Převést</button><span id="pvi"></span></div>
+<ul id="pvw" class="s" style="font-size:.85rem;margin:6px 0 0"></ul>
+<div id="pvow" hidden><b id="pvon"></b><textarea id="pvo" spellcheck="false" class="txt" style="min-height:260px" data-nepreklad></textarea>
+<div id="pvow2" hidden style="margin-top:10px"><b id="pvon2"></b><textarea id="pvo2" spellcheck="false" class="txt" style="min-height:200px" data-nepreklad></textarea></div>
+<div class="rad"><button id="pvu" type="button">Uložit do přijímače</button><button class="d" id="pvpc" type="button">Uložit do počítače</button><button class="d" id="pvr" type="button">Restartovat softcam</button><span id="pvuz"></span></div>
+<p class="s" style="font-size:.85rem;margin:6px 0 0">Výsledek můžeš před uložením upravit. Před první změnou se původní soubor uloží jako .pred-e2studio (tlačítko Vrátit původní v Nastavení emulátorů). Změny se projeví po restartu softcamu.</p></div></section>
+<section class="k"><h2>Jména kanálů pro OSCam (oscam.srvid)</h2><p class="s" style="margin:0 0 6px;font-size:.9rem">Aktuální jména kanálů z ladan.cz do oscam.srvid (a do oscam.srvid2, když ho OSCam používá), aby OSCam v logu a ve webovém rozhraní ukazoval názvy místo čísel. Současný soubor se zazálohuje a přepíše, OSCam se restartuje a obraz na chvíli vypadne.</p>
+<p id="srs" class="s" style="margin:0"></p>
+<div id="srv"><label class="p" for="osd">Složka OSCamu</label><select id="osd"></select></div>
+<label class="p" for="osr">Jiná složka (vyplň, jen když je OSCam jinde)</label><input type="text" id="osr" placeholder="/etc/tuxbox/config" autocomplete="off">
+<label class="v" style="margin-top:8px"><input type="checkbox" id="sr2"> Zapsat i oscam.srvid2 (novější formát; když už v přijímači je, aktualizuje se vždy). Jakmile srvid2 existuje, OSCam bere jména jen z něj.</label>
+<div class="rad"><button id="srb" type="button">Nahrát jména kanálů</button><button class="d" id="z3" type="button">Vrátit oscam.srvid</button><span id="srz"></span></div>
+<ul id="srl" class="s" style="font-size:.85rem;margin:6px 0 0"></ul></section>
+</div>
+<div data-view="image" hidden>
+<section class="k" id="isk" hidden><h2>Multiboot – co je ve slotech</h2><div id="isl2"></div><div id="isz" style="margin-top:8px"></div></section>
+<section class="k" id="izal"><h2>Záloha image</h2><p class="s" style="margin:0 0 6px;font-size:.9rem">Jako Software → Záloha image v přijímači. Vznikne ZIP, který jde kdykoli nahrát zpět (tady nebo v přijímači). Komprimace v přijímači trvá několik minut, přijímač mezitím běží dál.</p>
+<div id="izss"><label class="p" for="izsl">Co zálohovat</label><select id="izsl"></select></div>
+<label class="p">Kam uložit</label>
+<label class="v"><input type="radio" name="izk" value="pc" checked><span>Do počítače – zeptá se, kam uložit; přijímač data jen posílá, disk ani flashku nepotřebuje</span></label>
+<label class="v" id="izkbl"><input type="radio" name="izk" value="box"><span id="izkb">Na disk přijímače (/media/…/images)</span></label>
+<div class="rad"><button id="izb" type="button">Zálohovat image</button><span id="izz"></span></div>
+<h3 style="font-size:1rem;margin:18px 0 4px">Image a zálohy v přijímači</h3><div id="izl" class="s">Načítám…</div><div class="rad" id="izsvl" hidden><button class="d" id="izsv" type="button" style="color:#b3261e">Smazat všechny zálohy image v přijímači</button></div></section>
+<section class="k" id="inast"><h2>Záloha nastavení a pluginů</h2><p class="s" style="margin:0 0 6px;font-size:.9rem">Jako Software → Zálohovat nastavení v přijímači: kanály, nastavení, OSCam, síť, cron a seznam doinstalovaných pluginů. Uloží se do /media/…/backup_<i>distribuce_model</i>, kde ji po nahrání nového image najde přijímač.</p>
+<label class="p">Kam uložit</label>
+<label class="v"><input type="radio" name="ink" value="pc" checked><span>Do počítače – zeptá se, kam uložit; disk ani flashku nepotřebuje</span></label>
+<label class="v" id="inkbl"><input type="radio" name="ink" value="box"><span>Na disk přijímače – po nahrání nového image ji přijímač najde a obnoví sám</span></label>
+<div class="rad"><button id="inb" type="button">Zálohovat nastavení a pluginy</button><span id="inz"></span></div>
+<label class="v" style="margin-top:10px"><input type="checkbox" id="inpl" checked><span>Při obnově doinstalovat i pluginy ze zálohy</span></label>
+<div id="inl" class="s" style="margin-top:6px">Načítám…</div>
+<div class="rad"><input type="file" id="inof" accept=".gz,.tar.gz" hidden><button class="d" id="inob2" type="button">Obnovit ze souboru v počítači…</button><input type="file" id="inf" accept=".gz,.tar.gz" hidden><button class="d" id="infn" type="button">Nahrát zálohu z počítače na disk přijímače…</button></div></section>
+<section class="k" id="ion"><h2>Image z internetu</h2><p class="s" style="margin:0 0 6px;font-size:.9rem">Jako Software → Flash Online v přijímači: stejné seznamy image pro model přijímače. Image stáhne počítač, do přijímače nahraje jen kernel a rootfs.</p>
+<div id="ioss"><label class="p" for="ios">Do slotu</label><select id="ios"></select></div>
+<label class="p" for="iod">Distribuce</label><select id="iod"><option value="">Načítám…</option></select>
+<label class="p" for="iov">Verze</label><select id="iov"></select>
+<label class="p" for="iof">Image</label><select id="iof"></select>
+<div id="iom" style="margin-top:10px"></div>
+<label class="v" id="iorsl"><input type="checkbox" id="iors" checked><span>Po nahrání restartovat do tohoto slotu</span></label>
+<label class="v"><input type="checkbox" id="ioob"><span>Po prvním startu obnovit nastavení ze zálohy (jen stejná distribuce, např. openATV → openATV)</span></label>
+<label class="v pod" id="ioobpl"><input type="checkbox" id="ioobp" checked><span>i pluginy</span></label>
+<label class="v"><input type="checkbox" id="ionn"><span>Jen zkouška nanečisto (ofgwrite -n) – nic se nezapíše</span></label>
+<div class="rad"><button id="ionb" type="button">Stáhnout a nahrát do přijímače</button><button class="d" id="iomz" type="button">Zkontrolovat místo znovu</button></div><div id="ionz" style="margin-top:8px"></div>
+<div id="irc" hidden style="margin-top:14px;padding:10px 12px;border:1px solid #f0c36d;border-radius:8px;background:#fff8e6"><b>Obnova z USB – pro starý image</b><p class="s" id="irct" style="margin:6px 0"></p><div class="bar2"><select id="ircd" class="s2" style="flex:1;min-width:200px;width:auto"></select><button id="ircb" type="button">Připravit flashku pro obnovu</button></div><div id="ircz" style="margin-top:8px"></div></div></section>
+<section class="k"><h2>Nahrát image ze ZIPu</h2><div id="ipi" class="s">Načítám…</div><div class="nepd"></div>
+<label class="p">Odkud je ZIP</label>
+<label class="v"><input type="radio" name="iz" value="pc" checked> Z počítače</label>
+<div class="pod" id="izpc"><div class="rad" style="margin-top:4px"><input type="file" id="if" accept=".zip" hidden><button id="ifn" type="button">Vybrat ZIP z počítače…</button></div><div class="bar" id="ifb" hidden><i id="ifc"></i></div></div>
+<label class="v"><input type="radio" name="iz" value="box"> Už je v přijímači</label>
+<div class="pod" id="izbox" hidden><div class="rad" style="margin-top:4px"><select id="izs" style="flex:1;min-width:240px"></select><button id="izn" type="button">Vybrat</button></div></div>
+<div id="iz2" style="margin-top:10px"></div></section>
+<section class="k" id="iro" hidden><h2>Image</h2><div id="irt"></div>
+<div id="irm" style="margin-top:8px"></div>
+<div id="irmi" style="margin-top:6px"></div>
+<label class="v" id="irpl" hidden><input type="checkbox" id="irp"><span>Přesto nahrát – vím, že image je pro tento přijímač</span></label>
+<div id="isl" hidden><label class="p" for="iss">Slot (multiboot)</label><select id="iss"></select>
+<label class="v"><input type="checkbox" id="irs" checked><span>Po nahrání restartovat do tohoto slotu</span></label></div>
+<label class="v"><input type="checkbox" id="izob"><span>Po prvním startu obnovit nastavení ze zálohy (jen stejná distribuce, např. openATV → openATV)</span></label>
+<label class="v pod" id="izobpl"><input type="checkbox" id="izobp" checked><span>i pluginy</span></label>
+<label class="v" style="margin-top:8px"><input type="checkbox" id="inn"><span>Jen zkouška nanečisto (ofgwrite -n) – nic se nezapíše</span></label>
+<div class="var" id="iwarn">Nahrání přepíše celý systém ve zvoleném slotu (u přijímače bez multibootu běžící systém) včetně nastavení, pluginů a hesla. Kanály, nastavení a picony na disku si předem zazálohuj. Během zápisu přijímač nevypínej.</div>
+<div class="rad"><button id="ifl" type="button">Nahrát image do přijímače</button><button class="d" id="irmz" type="button">Zkontrolovat místo znovu</button></div>
+</section>
+<section class="k" id="ipr" hidden><h2>Průběh</h2><div id="ipk"></div><div class="bar"><i id="ipc"></i></div><ul id="ipl" class="s" style="font-size:.85rem;max-height:300px;overflow:auto"></ul><div id="ipv"></div></section>
+</div>
+<div id="tx" class="ov" hidden><div class="ovk"><b id="txn"></b><textarea id="txt" spellcheck="false" class="txt"></textarea><div class="rad"><button id="txu" type="button">Uložit</button><button class="d" id="txz" type="button">Zavřít</button><span id="txs"></span></div></div></div>
+<div id="ob" class="ov" hidden><div class="ovk"><b id="obn"></b><div id="obr" class="obr"><img id="obi" alt=""></div><div class="rad"><button class="d" id="obp" type="button">◀ Předchozí</button><button class="d" id="obd" type="button">Další ▶</button><button class="d" id="obt" type="button">Tmavé pozadí</button><button class="d" id="obz" type="button">Zavřít</button><span id="obs"></span></div></div></div>
+<div data-view="terminal" class="siroky" hidden>
+<section class="k"><h2>Terminál přijímače</h2><p class="s" style="margin:0">Příkazová řádka přijímače jako uživatel root. Pozor, příkazy se provádějí hned a bez potvrzení.</p>
+<div class="rad"><button id="tmo" type="button">Otevřít terminál</button><button class="d" id="tmx" type="button" hidden>Ukončit</button><span id="tms"></span></div>
+<div id="tm" hidden></div></section>
+</div>
+<div data-view="program" hidden>
+<section class="k"><h2>@NAZEV@</h2><p style="margin:0">Verze @VERZE@. Správa přijímače s Enigma2 z jednoho programu: Fast Scan, picony, jména kanálů pro OSCam, editor kanálů, soubory (počítač ↔ přijímač), pluginy a softcamy, nastavení emulátorů, nahrání image ze ZIPu a terminál. U čerstvě nahraného image nastaví heslo root přes telnet.</p>
+<div class="rad"><button class="d" id="aktz" type="button">Zkontrolovat aktualizace</button><span id="aktzs"></span></div></section>
+<section class="k"><h2>Zdroje a licence</h2><p class="s" style="margin:0">Picony pocházejí z otevřeného projektu <a href="https://github.com/picons/picons" target="_blank" rel="noopener">picons/picons</a> (licence GPL-3.0). Terminál používá xterm.js (MIT), picony s názvem písmo DejaVu. Heslo k přijímači zůstává jen v tomto programu, nikam se neposílá.</p></section>
+</div>
+</div></div>
+<script>
+if(!window.fetch||!window.Promise){document.body.innerHTML='<div style="max-width:620px;margin:60px auto;font:17px/1.6 Segoe UI,Arial,sans-serif;color:#17202e;padding:0 20px"><h1 style="font-size:1.4rem">Tento prohlížeč je příliš starý</h1><p>E2 Studio potřebuje Chrome, Firefox nebo Edge (na Windows 7 např. Chrome 109 nebo Firefox ESR 115). Zkopíruj adresu z řádku nahoře a otevři ji v jednom z nich. Adresa je i v černém okně programu.</p></div>';throw 0}
+var T='@TOKEN@',$=function(i){return document.getElementById(i)},tm=null,inf=null;
+function jq(u,o,cb){fetch(u+'?t='+T,o||{}).then(function(r){return r.json()}).then(cb).catch(function(){cb(null)})}
+function post(u,d,cb){jq(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)},cb)}
+var NS={'light.on.transparent':'Světlá loga, průhledné pozadí (pro tmavý skin)','dark.on.transparent':'Tmavá loga, průhledné pozadí (pro světlý skin)','dark.on.reflection':'Tmavá loga s odleskem','light.on.reflection':'Světlá loga s odleskem','dark.on.white':'Tmavá loga, bílé pozadí (bílý rámeček)','light.on.black':'Světlá loga na černé'};
+function hledej(){var s=$('sez');s.textContent='Hledám přijímače v síti…';$('znovu').disabled=true;jq('/hledat',null,function(d){$('znovu').disabled=false;s.innerHTML='';if(!d||!d.length){s.textContent='Žádný přijímač se nenašel. Zadej jeho IP adresu ručně.';return}
+ d.forEach(function(x,i){if(typeof x==='string')x={ip:x};var ip=x.ip,l=document.createElement('label');l.className='v';var r=document.createElement('input');r.type='radio';r.name='sat';r.onchange=function(){$('ip').value=ip};if(i===0){r.checked=true;$('ip').value=ip}l.appendChild(r);l.appendChild(document.createTextNode(' '+ip+' '));var n=document.createElement('b');n.setAttribute('data-nepreklad','');n.textContent=x.nazev||'';l.appendChild(n);if(!x.nazev)l.appendChild(document.createTextNode('přijímač'));s.appendChild(l)})})}
+function ukaz(){$('fsp').hidden=!$('fs').checked;$('nap').hidden=!$('na').checked}
+function oscam(){return $('osr').value.trim()||$('osd').value}
+var FSL=[],FSJ={'Skylink Czech Republic':'CANAL+ Česko','Skylink Slovak Republic':'CANAL+ Slovensko'};
+function fsPozT(g){return g>1800?String((3600-g)/10).replace('.',',')+'°W':String(g/10).replace('.',',')+'°E'}
+function fsKresli(){var u=$('fsl');u.innerHTML='';FSL.forEach(function(x,i){var l=document.createElement('div');l.style.cssText='display:flex;align-items:center;gap:6px';
+ var lb=document.createElement('label');lb.className='v';lb.style.flex='1';var c=document.createElement('input');c.type='checkbox';c.checked=x.ano;c.onchange=function(){x.ano=c.checked;fsHD()};lb.appendChild(c);
+ var t=document.createElement('span');t.textContent=(FSJ[x.nazev]||x.nazev)+' ';var sm=document.createElement('small');sm.textContent=fsPozT(x.poz)+(FSJ[x.nazev]?' · '+x.nazev:'');t.appendChild(sm);lb.appendChild(t);l.appendChild(lb);
+ [['↑',-1],['↓',1]].forEach(function(b){var k=document.createElement('button');k.type='button';k.className='d';k.style.padding='2px 9px';k.textContent=b[0];k.onclick=function(){var j=i+b[1];if(j<0||j>=FSL.length)return;var z=FSL[i];FSL[i]=FSL[j];FSL[j]=z;fsKresli()};l.appendChild(k)});u.appendChild(l)});fsHD()}
+function fsHD(){$('fshdl').hidden=!FSL.some(function(x){return x.ano&&x.hd})}
+function fsVolby(d){var k=d.fs_konf||{},tu=$('fstu');FSL=(d.fs_posk||[]).map(function(x){return{nazev:x.nazev,hd:x.hd,poz:x.poz,ano:x.nazev===(k.posk||'Skylink Czech Republic')}});
+ var i=FSL.findIndex(function(x){return x.ano});if(i>0)FSL.unshift(FSL.splice(i,1)[0]);fsKresli();if(!FSL.length)$('fsl').textContent='Přijímač nemá tuner s družicí, pro kterou Fast Scan existuje (19,2°E, 23,5°E, 0,8°W). Nastav ji v sekci Ladění → Tunery a družice.';
+ tu.innerHTML='';(d.fs_tunery||[]).forEach(function(x){var o=document.createElement('option');o.value=x.cislo;o.textContent=x.nazev+(x.druzice?' ('+x.druzice+')':'')+(x.typ?' · '+x.typ:'');if(x.cislo===k.tuner||(!k.tuner&&/23,5/.test(x.druzice)))o.selected=true;tu.appendChild(o)});
+ if(!tu.options.length){var o=document.createElement('option');o.value='';o.textContent='Žádný nastavený satelitní tuner';tu.appendChild(o)}
+ $('fstub').hidden=tu.options.length<2;$('fshd').checked=k.hd!==false;$('fsci').checked=k.cisla!==false;$('fsna').checked=!!k.nazvy;$('fsra').checked=!!k.radio}
+
+function nacti(d){inf=d;$('fsb').hidden=!d.fastscan;$('fs').checked=false;fsVolby(d);var nab=!d.fs_ma&&d.fs_feed&&d.s235;$('fib').hidden=!nab;var nt=(!d.fs_ma&&!nab)?(d.s235?'Fast Scan chybí a v balících tohoto image není.':'Fast Scan chybí a přijímač nemá nastavenou družici 23,5°E, kterou potřebuje – nastav ji v sekci Ladění → Tunery a družice.'):'';$('fin').hidden=!nt;$('fin').textContent=nt;var ma=d.cz||d.sk||nab;$('na').disabled=!ma;$('na').checked=!!ma;$('nas').textContent=ma?'Název se po každém Fast Scanu sám opraví. Kanály a jejich pořadí se nemění.':'Tento přijímač nemá přehledy Skylink z Fast Scanu.';
+ var s=$('dir');s.innerHTML='';(d.dirs.length?d.dirs:[{cesta:d.hdd?'/media/hdd/picon':'/usr/share/enigma2/picon',pocet:0,volnoMB:0,nova:true}]).forEach(function(x){var o=document.createElement('option');o.value=x.cesta;o.textContent=x.cesta+(x.nova?' (zatím není, vytvoří se – volno ':' ('+x.pocet+' souborů, volno ')+x.volnoMB+' MB)'+(/^\/(usr|picon)/.test(x.cesta)?' – vnitřní paměť':'');s.appendChild(o)});
+ var nej=d.dirs.filter(function(x){return !x.nova}).sort(function(a,b){return b.pocet-a.pocet})[0];if(nej)s.value=nej.cesta;var DV=d.dirs.filter(function(x){return x.cesta===s.value})[0]||{};var v=DV.volnoMB||0,nd=/^\/(usr|picon)/.test(s.value);$('r2').checked=true;/* PICONY_NALADENE_V1: výchozí vždy jen naladěné */
+ var os=d.oscamy||[],ss=$('osd');ss.innerHTML='';os.forEach(function(x){var o=document.createElement('option');o.value=x.cesta;o.textContent=x.cesta+(x.bezi?' (běží)':'');ss.appendChild(o)});$('srv').hidden=!os.length;$('srs').textContent=os.length?('Nalezeno: '+os[0].cesta+(os[0].bezi?' (běží)':'')):'OSCam se v přijímači nenašel. Když ho máš jinde, zadej složku ručně.';$('srz').textContent='';$('srl').innerHTML='';pKontrola();
+ $('volby').hidden=false;ukaz();jq('/styly',null,function(y){if(!y||y.chyba){$('pis').textContent=(y&&y.chyba)||'Nabídka piconů se nenačetla.';return}$('pis').textContent='Vydání z '+y.vydani.slice(0,10)+'. Stáhne se automaticky.';
+  var r=$('roz');r.innerHTML='';var w=DV.sirka||220,h=DV.vyska||0,cil=null;y.rozliseni.slice().sort(function(a,b){return parseInt(a,10)-parseInt(b,10)||a.localeCompare(b)}).forEach(function(x){var o=document.createElement('option');o.value=x;o.textContent=x.split('-')[0];r.appendChild(o);var p=o.textContent.split('x');if(+p[0]===w&&(!cil||+p[1]===h))cil=o});if(!cil)[].forEach.call(r.options,function(o){if(o.value.indexOf('220x132')===0)cil=o});if(cil)cil.selected=true;
+  var a=$('styl'),st=function(){var c=a.value||'light.on.transparent';a.innerHTML='';(y.varianty[r.value]||y.styly).forEach(function(x){var o=document.createElement('option');o.value=x;o.textContent=NS[x]||x;if(x===c)o.selected=true;a.appendChild(o)})};r.onchange=st;st()})}
+$('pri').onclick=function(){var ip=$('ip').value.trim(),s=$('pris');if(!ip){s.className='err';s.textContent='Vyber přijímač nebo zadej IP adresu.';return}s.className='s';s.textContent='Připojuji…';this.disabled=true;var b=this;$('tel').hidden=true;$('hzn').hidden=true;var hot=false,kr=setInterval(function(){jq('/pripojit-stav',null,function(k){if(hot||!k||!k.krok)return;s.textContent=(k.porty?k.porty+'\n':'')+k.krok})},600);/* KROKY_PRIPOJENI_V1 */post('/pripojit',{IP:ip,Heslo:$('heslo').value},function(d){hot=true;clearInterval(kr);b.disabled=false;if(!d||d.chyba){s.className='err';s.textContent=(d&&d.chyba)||'Program neodpovídá.';if(d&&d.porty)s.textContent+='\n'+d.porty;if(d&&d.telnet)$('tel').hidden=false;if(d&&d.navod)hNavod(d.navod);return}s.className='ok';s.textContent='Připojeno: '+(d.nazev||d.model||'přijímač')+(d.image?' ('+d.image+')':'');nacti(d);pripojeno(d,ip);tmKonec();edPrehledy()})};
+// ODPOJIT_V1 (uživatel: „chybí mi tu tlačítko odpojit“ → „odpojit a restart okna“): odpojí přijímač a načte okno znovu načisto
+function odpojit(){if(!confirm('Odpojit od přijímače? Okno se načte znovu, neuložené úpravy (třeba v editoru kanálů) se ztratí.'))return;post('/odpojit',{},function(d){if(!d||d.chyba){alert((d&&d.chyba)||'Program neodpovídá.');return}location.reload()})}
+$('odp').onclick=$('odp2').onclick=odpojit;
+$('heslo').onkeydown=$('ip').onkeydown=function(e){if(e.key==='Enter'){e.preventDefault();if(!$('pri').disabled)$('pri').click()}};
+$('na').onchange=$('fs').onchange=ukaz;
+var PK=[];function pDatum(d){var p=(d||'').split('-');return p.length===3?(+p[2])+'. '+(+p[1])+'. '+p[0]:d}
+function pKontrola(){PK=[];['pnov','pnov2'].forEach(function(i){$(i).hidden=true});jq('/picony/kontrola',null,function(d){if(!d||d.chyba||!d.length)return;PK=d.filter(function(x){return x.nove});if(!PK.length)return;var x=PK[0];
+ ['pnov','pnov2'].forEach(function(i){var b=$(i);b.innerHTML='';b.appendChild(document.createTextNode('Vyšly nové picony (vydání z '+pDatum(x.nove)+', v přijímači je z '+pDatum(x.puvodni)+').'+(x.nazvy?' '+x.nazvy+' kanálů má zatím jen picon s názvem – nové vydání může mít jejich loga.':'')+' '));var k=document.createElement('button');k.type='button';k.textContent='Aktualizovat picony';k.style.marginLeft='6px';k.onclick=pAktualizuj;b.appendChild(k);b.hidden=false})})}
+function pAktualizuj(){var x=PK[0];if(!x)return;ukazView('editor');prKam('pi');$('pr').hidden=false;$('vy').textContent='';$('sp').disabled=$('spp').disabled=true;['pnov','pnov2'].forEach(function(i){$(i).hidden=true});
+ post('/spustit',{Picony:true,Rozliseni:x.rozliseni,Styl:x.styl,Rozsah:x.rozsah,Dir:x.dir,Zaloha:false,FS:{Zeme:[]}},function(d){if(!d)return kon('err','Program neodpovídá.');if(d.chyba)return kon('err',d.chyba);clearTimeout(tm);stav()})}
+function srStav(){jq('/stav',null,function(d){if(!d)return;var z=$('srz'),u=$('srl');u.innerHTML='';(d.log||[]).forEach(function(t){var l=document.createElement('li');l.textContent=t;u.appendChild(l)});
+ if(d.chyba){z.className='err';z.textContent='Nepovedlo se: '+d.chyba;$('srb').disabled=false}else if(d.hotovo){z.className='ok';z.textContent='Hotovo.';$('srb').disabled=false}else{z.className='s';z.textContent=d.krok||'Pracuji…';setTimeout(srStav,700)}})}
+$('srb').onclick=function(){var dir=oscam(),z=$('srz');if(!dir){z.className='err';z.textContent='Zadej složku OSCamu.';return}if(!confirm('Nahrát jména kanálů do '+dir+'? OSCam se restartuje a obraz na chvíli vypadne.'))return;this.disabled=true;$('srl').innerHTML='';z.className='s';z.textContent='Spouštím…';
+ post('/spustit',{Srvid:true,Srvid2:$('sr2').checked,OscamDir:dir,FS:{Zeme:[]}},function(d){if(!d||d.chyba){$('srb').disabled=false;z.className='err';z.textContent=(d&&d.chyba)||'Program neodpovídá.';return}srStav()})};
+function stav(){jq('/stav',null,function(d){if(!d)return;$('kr').textContent=d.krok||'';$('pc').style.width=(d.pct||0)+'%';var u=$('lo');u.innerHTML='';(d.log||[]).forEach(function(t){var l=document.createElement('li');l.textContent=t;u.appendChild(l)});
+ if(d.chyba){kon('err','Nepovedlo se: '+d.chyba)}else if(d.hotovo){kon('ok','Hotovo. Když se některý picon nezmění hned, přepni kanál nebo restartuj GUI.');jq('/info',null,function(i){if(i&&!i.chyba)nacti(i)})}else tm=setTimeout(stav,700)})}
+function kon(c,t){var v=$('vy');v.className=c;v.textContent=t;$('sp').disabled=$('spp').disabled=false}
+// MENU_V2 (30. 11. 2026, uživatel: „ladění a fastscan … pod editor kanálů“, „picony přidat do editoru kanálů“): průběh u tlačítka, které akci spustilo
+var prDomov=null;function prKam(co){var r=$('pr');if(!prDomov)prDomov=r.previousElementSibling;if(co==='pi')$('prpi').appendChild(r);else prDomov.parentNode.insertBefore(r,prDomov.nextSibling)}
+$('spp').onclick=function(){var v={FS:{Zeme:[]},Picony:true,Rozliseni:$('roz').value,Styl:$('styl').value,Rozsah:$('r2').checked?'moje':'vse',Dir:$('dir').value,Zaloha:$('zal').checked};prKam('pi');$('pr').hidden=false;$('vy').textContent='';if(!v.Styl||!v.Rozliseni)return kon('err','Nabídka piconů se ještě nenačetla, chvíli počkej.');$('sp').disabled=$('spp').disabled=true;post('/spustit',v,function(d){if(!d)return kon('err','Program neodpovídá.');if(d.chyba)return kon('err',d.chyba);clearTimeout(tm);stav()})};
+$('sp').onclick=function(){var v={Srvid:false,OscamDir:'',InstalovatFS:!$('fib').hidden&&$('fi').checked,ProviderFS:$('fip').value,FastScan:!$('fsb').hidden&&$('fs').checked,FS:{Zeme:FSL.filter(function(x){return x.ano}).map(function(x){return x.nazev}),Tuner:$('fstu').value,HD:!$('fshdl').hidden&&$('fshd').checked,Cisla:$('fsci').checked,NazvyFS:$('fsna').checked,Radio:$('fsra').checked},Nazvy:$('na').checked,Cz:$('cz').value.trim(),Sk:$('sk').value.trim(),Picony:false};prKam('fs');$('pr').hidden=false;$('vy').textContent='';if(!v.InstalovatFS&&!v.FastScan&&!v.Nazvy)return kon('err','Vyber aspoň jednu možnost.');if(v.FastScan&&!v.FS.Zeme.length)return kon('err','Pro Fast Scan zaškrtni aspoň jednoho poskytovatele.');$('sp').disabled=$('spp').disabled=true;post('/spustit',v,function(d){if(!d)return kon('err','Program neodpovídá.');if(d.chyba)return kon('err',d.chyba);clearTimeout(tm);stav()})};
+function zpet(co){var s=$(co==='srvid'?'srz':co==='picony'?'vy2':'zv');s.className='s';s.textContent='Pracuji…';post('/zpet',{Co:co,Dir:co==='srvid'?oscam():$('dir').value},function(d){if(!d||d.chyba){s.className='err';s.textContent=(d&&d.chyba)||'Program neodpovídá.';return}s.className='ok';s.textContent=d.zprava})}
+// údaje o přijímači znovu, když se mezitím něco nainstalovalo (uživatel 28. 11.: po instalaci Fast Scanu ho v záložce neviděl)
+window.otevri_upravy=function(){if(window.hlNacti)hlNacti();if(inf&&inf.fastscan)pomVyzva($('fspv'),1,'S pomocníkem E2 Studia proběhne Fast Scan za asi 30 s bez uspání přijímače (jinak asi 3 minuty na poskytovatele).',function(){});if(window.infoStare&&inf){window.infoStare=false;jq('/info',null,function(i){if(i&&!i.chyba)nacti(i)})}};
+function ukazView(v){if(window['otevri_'+v])window['otevri_'+v]();[].forEach.call(document.querySelectorAll('[data-view]'),function(e){e.hidden=e.getAttribute('data-view')!==v});[].forEach.call(document.querySelectorAll('nav a'),function(a){a.classList.toggle('on',a.getAttribute('data-v')===v)});window.dispatchEvent(new Event('resize'));window.scrollTo(0,0)}
+[].forEach.call(document.querySelectorAll('nav a'),function(a){a.onclick=function(){ukazView(a.getAttribute('data-v'))}});
+function pripojeno(d,ip){if(window.spravaReset)spravaReset();if(window.pmNacti)pmNacti();if(window.tunNacti)tunNacti();pomNacti();$('phs').hidden=false;klStav(d.klic,ip);pinNacti();['phst','phn1','phn2'].forEach(function(i){$(i).value=''});$('phz').textContent='';if(window.prehledPrijimace)prehledPrijimace(d,ip);[].forEach.call(document.querySelectorAll('nav a.dis'),function(a){a.classList.remove('dis')});window.OBRAZ=d.obraz||{};$('navbox').textContent=(d.nazev||d.model||'Přijímač')+(OBRAZ.nazev?' · '+OBRAZ.nazev:'')+' · '+ip;$('navbox').classList.add('zap');$('navrst').hidden=false;$('odp').hidden=false;ukazView('prijimac')}
+function akt(cb,znovu){jq(znovu?'/aktualizace/zjistit':'/aktualizace',null,function(d){var n=d&&d.nova;if(n){$('akts').textContent='Je k dispozici nová verze '+n.verze+(n.poznamka?' – '+n.poznamka:'')+'.';$('akt').hidden=false}cb&&cb(d)})}
+$('aktb').onclick=function(){var b=this;b.disabled=true;$('akts').textContent='Stahuji a ověřuji novou verzi…';post('/aktualizace',{},function(d){if(!d||d.chyba){b.disabled=false;$('akts').textContent=(d&&d.chyba)||'Program neodpovídá.';return}$('akts').textContent=d.zprava;b.hidden=true})};
+$('aktz').onclick=function(){$('aktzs').className='s';$('aktzs').textContent='Zjišťuji…';akt(function(d){$('aktzs').className=d&&!d.chyba?'s':'err';$('aktzs').textContent=!d?'Program neodpovídá.':d.chyba?d.chyba:d.nova?'Nová verze je nahoře na stránce.':'Máš nejnovější verzi.'},1)};
+setTimeout(akt,4000);
+$('z1').onclick=function(){zpet('nazvy')};$('z2').onclick=function(){zpet('picony')};$('z3').onclick=function(){zpet('srvid')};$('znovu').onclick=hledej;hledej();
+// HESLO_NAVOD_V1: odmítnuté heslo → návod, jak nastavit nové ovladačem
+function hNavod(n){var e=$('hzn');e.textContent='';var b=document.createElement('b');b.textContent='Zapomenuté heslo – nové nastavíš ovladačem'+(n.obraz?' ('+n.obraz+')':'');e.appendChild(b);var p=document.createElement('p');p.style.margin='4px 0';p.textContent='Heslo z přijímače vyčíst nejde (Enigma ukládá jen jeho otisk), ale v menu se dá nastavit nové:';e.appendChild(p);var o=document.createElement('ol');o.style.margin='0';o.style.paddingLeft='1.3em';(n.kroky||[]).forEach(function(k){var l=document.createElement('li');l.textContent=k;o.appendChild(l)});e.appendChild(o);e.hidden=false}
+// KLIC_V1: klíč počítače v přijímači (nabídka po prvním připojení + sekce Heslo root a klíč)
+var KLIP='';
+function klStav(ulozeny,ip){if(ip)KLIP=ip;$('klz').textContent='';$('kls').textContent=ulozeny?'Klíč tohoto počítače je v přijímači uložený – program se připojí i bez hesla.':'Klíč tohoto počítače v přijímači není – program se přihlašuje heslem.';$('klb').hidden=!!ulozeny;$('klo').hidden=!ulozeny;
+ $('klnab').hidden=!!ulozeny||localStorage.getItem('e2s-klic-ne-'+KLIP)==='1';$('klnz').textContent=''}
+function klAkce(co,z,b){z.className='s';z.textContent=co==='ulozit'?'Ukládám klíč a zkouším přihlášení klíčem…':'Odebírám klíč…';b.disabled=true;post('/klic',{Co:co},function(d){b.disabled=false;if(!d||d.chyba){z.className='err';z.textContent=(d&&d.chyba)||'Program neodpovídá.';return}klStav(d.ulozeny);
+ var cil=$('klz');if(b.id==='klnu'){$('klnab').hidden=false;$('klnu').hidden=$('klnn').hidden=true;cil=$('klnz');setTimeout(function(){$('klnab').hidden=true;$('klnu').hidden=$('klnn').hidden=false},8000)}
+ cil.className='ok';cil.textContent=co==='ulozit'?'Klíč je uložený a přihlášení klíčem funguje – příště stačí připojit i bez hesla.':'Klíč je z přijímače odebraný.'})}
+$('klnu').onclick=function(){klAkce('ulozit',$('klnz'),this)};
+$('klb').onclick=function(){klAkce('ulozit',$('klz'),this)};
+$('klo').onclick=function(){klAkce('odebrat',$('klz'),this)};
+$('klnn').onclick=function(){localStorage.setItem('e2s-klic-ne-'+KLIP,'1');$('klnab').hidden=true};
+// PIN_V1: rodičovský zámek a PIN nastavení
+var PIN='';
+// PIN_SEKCE_V1: zámek kanálů a zámek menu zvlášť, části menu podle image
+var PINSK=[['configuration','Nastavení (Menu → Nastavení)'],['main_menu','Celé hlavní menu'],['software_update','Aktualizace softwaru'],['manufacturer_reset','Tovární nastavení'],['plugin_browser','Pluginy'],['timer_menu','Časovače'],['movie_list','Seznam nahrávek'],['context_menus','Kontextová menu'],['quickmenu','Rychlé menu'],['standby_menu','Vypnutí a pohotovost'],['infopanel','Info panel'],['vixmenu','Menu ViX'],['menu_sort','Řazení menu'],['extensions_menu','Menu rozšíření (modré tlačítko)'],['packages','Správa balíčků'],['scripts','Skripty'],['storage','Disky a úložiště'],['multiboot','Multiboot'],['flash_restore','Flashování a obnova image']];
+function pinUkaz(d){$('pins').hidden=false;var s=$('pinst');if(!d||d.chyba){s.className='err';s.textContent=(d&&d.chyba)||'Program neodpovídá.';return}PIN=d.pin||'';s.className='s';
+ var sk=d.sekce||{},zam=PINSK.filter(function(x){return sk[x[0]]}).map(function(x){return x[1]});
+ var t=[];t.push('Zámek kanálů: '+(d.kanaly?'zapnutý':'vypnutý'));t.push('Zámek menu: '+(d.nastaveni?(Object.keys(sk).length&&!zam.length?'zapnutý, ale žádná část menu není vybraná – nezamyká nic':'zapnutý'+(zam.length?' ('+zam.join(', ')+')':'')):'vypnutý'));t.push(PIN?'PIN je nastavený.':'PIN není nastavený.');if(d.pokusy==='0')t.push('Po špatných pokusech je zadávání PINu zablokované.');s.textContent=t.join(' · ');
+ $('pinkk').checked=!!d.kanaly;$('pinkn').checked=!!d.nastaveni;var c=$('pinsk');c.innerHTML='';
+ PINSK.forEach(function(x){if(!(x[0] in sk))return;var l=document.createElement('label');l.className='v';l.style.margin='0';var i=document.createElement('input');i.type='checkbox';i.value=x[0];i.checked=!!sk[x[0]];l.appendChild(i);l.appendChild(document.createTextNode(' '+x[1]));c.appendChild(l)});
+ Object.keys(sk).forEach(function(k){if(PINSK.some(function(x){return x[0]===k}))return;var l=document.createElement('label');l.className='v';l.style.margin='0';var i=document.createElement('input');i.type='checkbox';i.value=k;i.checked=!!sk[k];l.appendChild(i);l.appendChild(document.createTextNode(' '+k));c.appendChild(l)});
+ c.hidden=!c.children.length;
+ $('pinu').hidden=!PIN;$('pinu').textContent='Ukázat PIN';$('pinv').hidden=!(d.kanaly||d.nastaveni||PIN)}
+function pinNacti(){$('pinz').textContent='';$('pinn').value='';jq('/pin',null,pinUkaz)}
+$('pinu').onclick=function(){if(this.textContent==='Ukázat PIN'){this.textContent='PIN: '+PIN}else this.textContent='Ukázat PIN'};
+function pinAkce(co,data,b,hotovo){var z=$('pinz');z.className='s';z.textContent='Zapisuji (GUI se na chvíli zastaví)…';b.disabled=true;data.Co=co;post('/pin',data,function(d){b.disabled=false;if(!d||d.chyba){z.className='err';z.textContent=(d&&d.chyba)||'Program neodpovídá.';return}pinUkaz(d);$('pinn').value='';z.className='ok';z.textContent=hotovo})}
+$('pinb').onclick=function(){var v=$('pinn').value.trim(),z=$('pinz');if(v&&(!/^[0-9]{4}$/.test(v)||v==='0000')){z.className='err';z.textContent='PIN musí mít 4 číslice a nesmí být 0000.';return}
+ var sek={};[].forEach.call($('pinsk').querySelectorAll('input'),function(i){sek[i.value]=i.checked});var kn=$('pinkn').checked;
+ if(kn&&Object.keys(sek).length&&!Object.keys(sek).some(function(k){return sek[k]})){z.className='err';z.textContent='Vyber, které části menu se mají zamknout.';return}
+ if(($('pinkk').checked||kn)&&!v&&!PIN){z.className='err';z.textContent='Zadej PIN – zatím žádný není nastavený.';return}
+ pinAkce('nastav',{Kanaly:$('pinkk').checked,Nastaveni:kn,Sekce:sek,Pin:v},this,'Uloženo, GUI se znovu spouští.')};
+$('pinkn').onchange=function(){if(this.checked&&![].some.call($('pinsk').querySelectorAll('input'),function(i){return i.checked})){var c=$('pinsk').querySelector('input[value=configuration]');if(c)c.checked=true}};
+$('pinv').onclick=function(){if(!confirm('Vypnout zámek kanálů i zámek menu a smazat PIN?'))return;pinAkce('vypnout',{},this,'Zámky jsou vypnuté a PIN smazaný, GUI se znovu spouští.')};
+$('phb').onclick=function(){var s=$('phz'),a=$('phn1').value;s.className='err';if(!a){s.textContent='Zadej nové heslo.';return}if(a!==$('phn2').value){s.textContent='Nová hesla se neshodují.';return}if(a===$('phst').value){s.textContent='Nové heslo je stejné jako současné.';return}s.className='s';s.textContent='Měním heslo…';var b=this;b.disabled=true;post('/heslo/zmena',{Stare:$('phst').value,Nove:a},function(d){b.disabled=false;if(!d||d.chyba){s.className='err';s.textContent=(d&&d.chyba)||'Program neodpovídá.';return}s.className='ok';s.textContent=d.zprava;$('heslo').value=a;['phst','phn1','phn2'].forEach(function(i){$(i).value=''})})};
+function pomNacti(){$('pom').hidden=false;jq('/pomocnik',null,function(d){var s=$('poms');if(!d||d.chyba){s.className='err';s.textContent=(d&&d.chyba)||'Program neodpovídá.';return}
+ var star=d.bezi&&d.verze!==d.aktualni;s.className=d.bezi?'ok':'s';s.textContent=d.bezi?('Běží (verze '+d.verze+')'+(star?' – je novější verze '+d.aktualni:'')+'. Fast Scan a načítání přehledů jdou přes něj.'):d.nainstalovany?'Je nainstalovaný, ale neběží – nainstaluj ho znovu (restartuje GUI).':'Není nainstalovaný – program používá webové rozhraní a Fast Scan přes uspání přijímače (asi 3 minuty).';
+ $('pomi').hidden=d.bezi&&!star;$('pomi').textContent=star?'Aktualizovat pomocníka':'Nainstalovat pomocníka';$('pomo').hidden=!d.nainstalovany})}
+// POM_VYZVA_V1 (30. 11. 2026, uživatel: „u věcí které chodí s pomocníkem upozornění k instalaci – třeba u fastscan“):
+// upozornění s tlačítkem přímo u funkce; kdyzOk() se zavolá, když pomocník běží v potřebné verzi, poInstalaci() po instalaci
+window.pomVyzva=function(cil,minV,proc,poInstalaci,kdyzOk){cil.hidden=true;cil.innerHTML='';jq('/pomocnik',null,function(d){if(!d||d.chyba)return;
+ if(d.bezi&&(+d.verze||0)>=minV){if(kdyzOk)kdyzOk();return}
+ var akt=d.bezi||d.nainstalovany;cil.className='var';cil.appendChild(document.createTextNode(proc+' '+(d.bezi?'V přijímači je starší verze '+d.verze+', potřeba je '+d.aktualni+'.':d.nainstalovany?'Pomocník je v přijímači, ale neběží.':'Pomocník v přijímači není.')+' Instalace jednou restartuje GUI (asi minuta). '));
+ var b=document.createElement('button');b.type='button';b.textContent=akt?'Aktualizovat pomocníka':'Nainstalovat pomocníka';b.style.marginLeft='6px';var z=document.createElement('span');z.style.marginLeft='8px';
+ b.onclick=function(){if(!confirm(b.textContent+' E2 Studia? GUI přijímače se jednou restartuje.'))return;b.disabled=true;z.className='s';z.textContent='Instaluji a restartuji GUI (do 2 minut)…';
+  post('/pomocnik',{Co:'instalovat'},function(r){b.disabled=false;if(!r||r.chyba){z.className='err';z.textContent=(r&&r.chyba)||'Program neodpovídá.';return}cil.hidden=true;pomNacti();if(poInstalaci)poInstalaci()})};
+ cil.appendChild(b);cil.appendChild(z);cil.hidden=false})};
+function pomAkce(co,otazka){if(!confirm(otazka))return;var z=$('pomz');z.className='s';z.textContent=co==='odebrat'?'Odebírám…':'Instaluji a restartuji GUI (do 2 minut)…';$('pomi').disabled=$('pomo').disabled=true;
+ post('/pomocnik',{Co:co},function(d){$('pomi').disabled=$('pomo').disabled=false;if(!d||d.chyba){z.className='err';z.textContent=(d&&d.chyba)||'Program neodpovídá.';return}z.className='ok';z.textContent=co==='odebrat'?'Odebráno, úplně zmizí po příštím restartu GUI.':'Hotovo.';pomNacti()})}
+$('ppg').onclick=function(){if(!confirm('Restartovat GUI přijímače (Enigmu)? Sledování se asi na minutu přeruší.'))return;var z=$('ppgz'),b=this;b.disabled=true;z.className='s';z.textContent='Restartuji GUI…';
+ post('/bal/akce',{Co:'gui'},function(d){if(!d||d.chyba){b.disabled=false;z.className='err';z.textContent=(d&&d.chyba)||'Program neodpovídá.';return}
+  var c=function(){jq('/bal/uloha',null,function(u){if(u&&u.bezi)return setTimeout(c,2000);b.disabled=false;z.className=u&&u.chyba?'err':'ok';z.textContent=u&&u.chyba?u.chyba:'GUI znovu běží.'})};setTimeout(c,2000)})};
+$('pomi').onclick=function(){pomAkce('instalovat','Nainstalovat pomocníka E2 Studia do přijímače? GUI se jednou restartuje (sledování se asi na minutu přeruší).')};
+$('pomo').onclick=function(){pomAkce('odebrat','Odebrat pomocníka E2 Studia z přijímače?')};
+$('tnb').onclick=function(){var s=$('tnz'),ip=$('ip').value.trim(),a=$('tnh').value;if(!a){s.className='err';s.textContent='Zadej nové heslo.';return}if(a!==$('tnh2').value){s.className='err';s.textContent='Hesla se neshodují.';return}s.className='s';s.textContent='Nastavuji heslo přes telnet…';var b=this;b.disabled=true;post('/heslo',{IP:ip,Stare:'',Heslo:a},function(d){b.disabled=false;if(!d||d.chyba){s.className='err';s.textContent=(d&&d.chyba)||'Program neodpovídá.';return}$('heslo').value=a;$('tel').hidden=true;var p=$('pris');p.className='ok';p.textContent='Heslo nastaveno, připojeno: '+(d.model||'přijímač')+(d.image?' ('+d.image+')':'');nacti(d);pripojeno(d,ip);tmKonec();edPrehledy()})};
+(function(){var s=$('jazyk');Object.keys(JAZYKY).forEach(function(k){var o=document.createElement('option');o.value=k;o.textContent=JAZYKY[k];s.appendChild(o)});s.value=JAZYK;s.onchange=function(){nastavJazyk(s.value)}})();
+</script><script src="/web/editor.js"></script><script src="/web/sprava.js"></script><script src="/web/image.js"></script>
+<script>
+// jedním klikem: tlačítko otevře výběr souboru a po výběru rovnou pokračuje (dřív Procházet → OK → ještě tlačítko)
+[['edof','edob'],['eobf','eobb'],['inf','infn'],['inof','inob2'],['bf','bfn'],['if','ifn']].forEach(function(x){var i=$(x[0]),b=$(x[1]),h=b.onclick;if(!i||!b||!h)return;b.onclick=function(){i.value='';i.click()};i.onchange=function(){if(i.files[0])h.call(b)}});
+
+// RESTART_V1: restart GUI / přijímače (levý panel)
+(function(){var tm=null;
+function stav(){clearTimeout(tm);jq('/restart',{},function(d){var z=$('rstz');if(!d)return;
+if(d.bezi){z.className='';z.textContent=d.zprava||'…';tm=setTimeout(stav,2000);return}
+$('rgui').disabled=$('rbox').disabled=false;
+if(d.chyba){z.className='err';z.textContent=d.chyba}else{z.className='ok';z.textContent=d.zprava||'Hotovo.';setTimeout(function(){if(z.className==='ok')z.textContent=''},15000)}})}
+function restart(co,presto){
+if(!presto&&!confirm(co==='box'?'Restartovat celý přijímač? Nastavení se nejdřív uloží, přijímač bude asi 1–2 minuty nedostupný.':'Restartovat GUI přijímače (Enigmu)? Nastavení se nejdřív uloží.'))return;
+$('rgui').disabled=$('rbox').disabled=true;var z=$('rstz');z.className='';z.textContent='Spouštím restart…';
+post('/restart',{Co:co,Presto:!!presto},function(d){
+if(d&&d.nahrava){$('rgui').disabled=$('rbox').disabled=false;z.textContent='';if(confirm('Přijímač právě nahrává – restart nahrávání přeruší. Přesto restartovat?'))restart(co,true);return}
+if(!d||d.chyba){$('rgui').disabled=$('rbox').disabled=false;z.className='err';z.textContent=(d&&d.chyba)||'Program neodpovídá.';return}
+stav()})}
+$('rgui').onclick=function(){restart('gui')};$('rbox').onclick=function(){restart('box')};})();
+</script></body></html>

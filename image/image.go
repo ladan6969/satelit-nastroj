@@ -751,15 +751,15 @@ func Uklid() {
 }
 
 // UklidStare smaže dočasné ZIPy po minulém běhu programu (okno se zavřelo dřív, než se uklidily).
+// DVE_OKNA_V1 (3. 12. 2026, program jde spustit 2×): maže jen soubory starší než den – druhé spuštění nesmí smazat
+// rozdělaný image nebo zálohu prvního okna
 func UklidStare() {
-	if s, _ := filepath.Glob(filepath.Join(os.TempDir(), "e2studio-zaloha-*")); len(s) > 0 {
+	for _, vzor := range []string{"e2studio-zaloha-*", "e2studio-image-*.zip"} {
+		s, _ := filepath.Glob(filepath.Join(os.TempDir(), vzor))
 		for _, f := range s {
-			os.Remove(f)
-		}
-	}
-	if s, _ := filepath.Glob(filepath.Join(os.TempDir(), "e2studio-image-*.zip")); len(s) > 0 {
-		for _, f := range s {
-			os.Remove(f)
+			if i, err := os.Stat(f); err == nil && time.Since(i.ModTime()) > 24*time.Hour {
+				os.Remove(f)
+			}
 		}
 	}
 }

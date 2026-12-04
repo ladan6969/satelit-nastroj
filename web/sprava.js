@@ -287,7 +287,7 @@
     })
   }
   $('acb').onclick = function () {
-    var v = { Archiv: $('aca').checked, ServiceApp: $('acsv').checked, SubsSupport: $('acsu').checked, ExtePlayer: $('acex').checked, Curl: $('accu').checked, Restart: $('acr').checked };
+    var v = { Archiv: $('aca').checked, ServiceApp: $('acsv').checked, SubsSupport: $('acsu').checked, ExtePlayer: $('acex').checked, Curl: $('accu').checked, Restart: $('acr').checked, Odblokovat: $('acod').checked };
     $('apr').hidden = false; $('apv').textContent = '';
     post('/bal/archiv', v, function (d) { if (!d || d.chyba) return hlaska($('apv'), d); aUloha() })
   };

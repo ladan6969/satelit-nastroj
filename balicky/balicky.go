@@ -266,7 +266,16 @@ func opkg(p *prubeh.Prubeh, prikaz string) error {
 			p.Zapis(r)
 		}
 	}
+	if err == nil && reNevybrano.MatchString(o) { // BLOKUJE_V1: opkg odmítl novou verzi, ale skončil kódem 0 („… is up to date“)
+		err = errors.New("nevybráno")
+	}
 	if err != nil {
+		if cb := rozborBlokovani(o); cb != nil { // BLOKUJE_V1: napsat, který nainstalovaný balík instalaci brání
+			p.Zapis("Blokující balík pro " + cb.Cil + ": " + popisBlokujicich(cb.Bl) + " – nejspíš z cizího zdroje. " +
+				"Odeber ho: Archiv CZSK → zaškrtni „Odebrat balíky, které instalaci brání“, nebo Terminál přijímače → opkg remove --force-depends " +
+				strings.Join(jmenaBlokujicich(cb.Bl), " "))
+			return cb
+		}
 		return errors.New("opkg skončil chybou – podrobnosti jsou v logu výše")
 	}
 	return nil
@@ -301,10 +310,15 @@ func opkgUpdate(p *prubeh.Prubeh) error {
 
 // instalujPoJednom: každý balík zvlášť; chybějící nebo chybný se přeskočí, chyba jen když nejde žádný
 func instalujPoJednom(p *prubeh.Prubeh, prikaz string, baliky []string, od, do int) ([]string, error) {
+	return instalujPoJednomO(p, prikaz, baliky, od, do, false)
+}
+
+// instalujPoJednomO: odblokovat = BLOKUJE_V1, balík bránící instalaci odebrat a zkusit znovu
+func instalujPoJednomO(p *prubeh.Prubeh, prikaz string, baliky []string, od, do int, odblokovat bool) ([]string, error) {
 	var nejde []string
 	for i, b := range baliky {
 		p.Krok(fmt.Sprintf("Instaluji %s (%d/%d)…", b, i+1, len(baliky)), od+(do-od)*i/len(baliky))
-		if err := opkg(p, prikaz+" "+b); err != nil {
+		if err := opkgOdblokuj(p, prikaz+" "+b, odblokovat && !strings.HasPrefix(prikaz, "apt")); err != nil {
 			nejde = append(nejde, b)
 			p.Zapis("Přeskočeno: " + b + " se nepodařilo nainstalovat (v tomto image ve feedu není, nebo má chybu) – pokračuji dalším.")
 		}

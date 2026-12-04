@@ -29,6 +29,8 @@ import (
 	"time"
 )
 
+const pevnyPort = "47613"
+
 func otevriProhlizec(u string) {
 	var c *exec.Cmd
 	switch runtime.GOOS {
@@ -84,7 +86,12 @@ func main() {
 	aktualizace.Uklid()
 	image.UklidStare()
 	go aktualizace.Zjisti(verze, box.UA)
-	l, err := net.Listen("tcp", "127.0.0.1:0")
+	// DVE_OKNA_V1 (3. 12. 2026): pevný port – prohlížeč ukládá nastavení okna (jazyk, řazení, „Teď ne“) zvlášť pro každý
+	// port, s náhodným se po každém spuštění ztratilo. Druhé současně spuštěné okno dostane náhradní port.
+	l, err := net.Listen("tcp", "127.0.0.1:"+pevnyPort)
+	if err != nil {
+		l, err = net.Listen("tcp", "127.0.0.1:0")
+	}
 	if err != nil {
 		fmt.Println("Program nejde spustit:", err)
 		return

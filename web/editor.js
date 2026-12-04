@@ -186,6 +186,96 @@
     }).catch(function () { b.textContent = 'Program neodpovídá.' })
   };
 
+  // POROVNANI_V1 (3. 12. 2026, uživatel: „aby to bylo stejně i v tom druhém“): druhý přijímač – porovnat přehledy, převzít / poslat
+  var PZ = { rozdily: [], druhy: '' };
+  function pzStav(t, c) { var s = $('pzs'); s.className = c || 's'; s.textContent = t || '' }
+  function pzPripojen(n, zal) { $('pzo').hidden = !n; $('pzo').textContent = zal ? 'Zavřít zálohu' : 'Odpojit'; $('pzp').textContent = n && !zal ? 'Porovnat znovu' : 'Připojit a porovnat' }
+  $('pzb').onclick = function () {
+    var p = $('pz'); p.hidden = !p.hidden; if (p.hidden) return;
+    fetch('/ed/druhy/znami?t=' + T).then(function (r) { return r.json() }).then(function (d) {
+      var l = $('pzl'); l.innerHTML = '';
+      (d.znami || []).forEach(function (z) { var o = el('option'); o.value = z.ip; o.label = z.nazev ? z.ip + ' – ' + z.nazev : z.ip; l.appendChild(o) });
+      pzPripojen(d.pripojeny || d.adresa, d.zaloha); if (d.adresa) $('pzip').value = d.adresa; if (d.adresa || d.zaloha) pzPorovnej()
+    }).catch(function () { })
+  };
+  $('pzz').onclick = function () { $('pz').hidden = true };
+  $('pzo').onclick = function () {
+    post('/ed/druhy/odpojit', {}, function () { pzPripojen(''); $('pzv').hidden = true; $('pzsl').hidden = true; pzStav(PZ.zaloha ? 'Záloha zavřena.' : 'Druhý přijímač odpojen.') })
+  };
+  $('pzp').onclick = function () {
+    var ip = $('pzip').value.trim(), b = this; if (!ip) { pzStav('Zadej IP adresu druhého přijímače.', 'err'); return }
+    if (!$('pzo').hidden && ip === PZ.adresa && !PZ.zaloha) { pzPorovnej(); return }
+    b.disabled = true; pzStav('Připojuji druhý přijímač…');
+    post('/ed/druhy/pripojit', { Adresa: ip, Heslo: $('pzh').value }, function (d) {
+      b.disabled = false; if (!d || d.chyba) { pzStav((d && d.chyba) || 'Program neodpovídá.', 'err'); return }
+      PZ.adresa = ip; pzPripojen(d.nazev || ip); pzPorovnej()
+    })
+  };
+  $('pzst').onchange = function () { pzKresli() };
+  $('pzzf').onclick = function () { $('pzf').value = ''; $('pzf').click() };
+  $('pzf').onchange = function () {
+    var f = this.files[0], b = $('pzzf'); if (!f) return;
+    var fd = new FormData(); fd.append('soubor', f); b.disabled = true; pzStav('Načítám zálohu ' + f.name + '…');
+    fetch('/ed/druhy/zaloha?t=' + T, { method: 'POST', body: fd }).then(function (r) { return r.json() }).then(function (d) {
+      b.disabled = false; if (!d || d.chyba) { pzStav((d && d.chyba) || 'Program neodpovídá.', 'err'); return }
+      PZ.adresa = ''; pzPripojen(d.nazev, true); pzPorovnej()
+    }).catch(function () { b.disabled = false; pzStav('Zálohu se nepodařilo nahrát.', 'err') })
+  };
+  window.pzPorovnej = pzPorovnej;
+  function pzPorovnej(po) {
+    pzStav('Porovnávám přehledy (' + (ED.druh === 'radio' ? 'rádio' : 'televize') + ')…');
+    fetch('/ed/druhy/porovnat?t=' + T + '&druh=' + ED.druh).then(function (r) { return r.json() }).then(function (d) {
+      if (!d || d.chyba) { pzStav((d && d.chyba) || 'Program neodpovídá.', 'err'); if (d && /není připojený/.test(d.chyba)) pzPripojen(''); return }
+      PZ.rozdily = d.rozdily || []; PZ.druhy = d.druhy || d.adresa; PZ.adresa = d.adresa || ''; PZ.zaloha = !!d.zaloha; pzPripojen(PZ.druhy, PZ.zaloha); pzKresli(); if (po) pzStav(po, 'ok')
+    }).catch(function () { pzStav('Program neodpovídá.', 'err') })
+  };
+  function seznam(n) { return n.slice(0, 6).join(', ') + (n.length > 6 ? ' a ' + (n.length - 6) + ' dalších' : '') }
+  function pzKresli() {
+    var u = $('pzv'), vse = $('pzst').checked, n = { stejny: 0, lisi: 0, jenA: 0, jenB: 0 };
+    u.innerHTML = ''; PZ.rozdily.forEach(function (r) { n[r.stav]++ });
+    pzStav((PZ.zaloha ? 'Porovnáno se zálohou: ' + PZ.druhy.replace(/^záloha /, '') : 'Druhý přijímač: ' + PZ.druhy + ' (' + PZ.adresa + ')') + ' – stejné ' + n.stejny + ', liší se ' + n.lisi + ', jen tady ' + n.jenA + (PZ.zaloha ? ', jen v záloze ' : ', jen v druhém ') + n.jenB + '.', n.lisi + n.jenA + n.jenB ? 's' : 'ok');
+    $('pzsl').hidden = !n.stejny; u.hidden = false;
+    var vid = PZ.rozdily.filter(function (r) { return vse || r.stav !== 'stejny' });
+    if (!vid.length) { u.appendChild(el('li', 's', PZ.zaloha ? 'Všechny přehledy jsou stejné jako v záloze.' : 'Všechny přehledy jsou v obou přijímačích stejné.')); return }
+    vid.forEach(function (r) {
+      var li = el('li'); li.style.cursor = 'default'; li.style.alignItems = 'flex-start';
+      var t = el('div'); t.style.flex = '1'; t.style.minWidth = '0';
+      var h = el('div'); var nm = el('b', '', r.nazev); nm.setAttribute('data-nepreklad', ''); h.appendChild(nm);
+      if (r.nazev2) { var n2 = el('span', 'o', (PZ.zaloha ? '(v záloze: ' : '(v druhém: ') + r.nazevB + ')'); h.appendChild(n2) }
+      var st = { stejny: ['stejné', '#0b7a4b'], lisi: ['liší se', '#a15c00'], jenA: ['jen v tomto přijímači', '#1763b8'], jenB: [PZ.zaloha ? 'jen v záloze' : 'jen v druhém přijímači', '#6b3fb3'] }[r.stav];
+      var sb = el('span', '', ' ' + st[0]); sb.style.color = st[1]; sb.style.fontSize = '.85rem'; sb.style.marginLeft = '8px'; sb.style.fontWeight = '600'; h.appendChild(sb);
+      var poc = el('span', 'o', r.stav === 'jenB' ? r.pocetB + ' kanálů' : r.stav === 'jenA' ? r.pocetA + ' kanálů' : 'tady ' + r.pocetA + ' / tam ' + r.pocetB + ' kanálů'); h.appendChild(poc);
+      t.appendChild(h);
+      function radek(nad, jm) { var d = el('div', 's'); d.style.fontSize = '.85rem'; d.appendChild(document.createTextNode(nad)); var x = el('span', '', seznam(jm)); x.setAttribute('data-nepreklad', ''); d.appendChild(x); t.appendChild(d) }
+      if (r.navicA && r.navicA.length) radek('Jen tady (' + r.navicA.length + '): ', r.navicA);
+      if (r.navicB && r.navicB.length) radek((PZ.zaloha ? 'Jen v záloze (' : 'Jen v druhém (') + r.navicB.length + '): ', r.navicB);
+      var dal = []; if (r.poradi) dal.push('jiné pořadí kanálů'); if (r.nazvy) dal.push(r.nazvy + ' kanálů s jiným názvem');
+      if (r.stav === 'lisi' && !dal.length && !(r.navicA || []).length && !(r.navicB || []).length) dal.push('liší se oddělovače nebo skrytá čísla');
+      if (dal.length) { var d2 = el('div', 's', dal.join(', ')); d2.style.fontSize = '.85rem'; t.appendChild(d2) }
+      li.appendChild(t);
+      var tl = el('div'); tl.style.display = 'flex'; tl.style.gap = '6px'; tl.style.flexShrink = '0';
+      if (r.stav !== 'stejny' && r.souborB) tl.appendChild(pzTlac('← Převzít sem', 'sem', r));
+      if (r.stav !== 'stejny' && r.souborA && !PZ.zaloha) tl.appendChild(pzTlac('Poslat tam →', 'tam', r));
+      li.appendChild(tl); u.appendChild(li)
+    })
+  }
+  function pzTlac(tx, smer, r) {
+    var b = el('button', 'd', tx); b.type = 'button'; b.style.padding = '3px 10px';
+    b.onclick = function () {
+      var cil = smer === 'sem' ? (r.souborA ? 'Přehled „' + r.nazev + '“ v TOMTO přijímači se přepíše podle ' + (PZ.zaloha ? 'zálohy.' : 'druhého přijímače.') : 'Přehled „' + r.nazev + '“ se v tomto přijímači založí.')
+        : (r.souborB ? 'Přehled „' + (r.nazevB || r.nazev) + '“ v DRUHÉM přijímači (' + PZ.druhy + ') se přepíše podle tohoto.' : 'Přehled „' + r.nazev + '“ se založí v druhém přijímači (' + PZ.druhy + ').');
+      if (smer === 'sem' && ED.zmena && r.souborA === ED.soubor && !confirm('V otevřeném přehledu máš neuložené změny – převzetím se zahodí. Pokračovat?')) return;
+      if (!confirm(cil + ' Před zápisem se zazálohují všechny přehledy (Vrátit úpravy). Pokračovat?')) return;
+      b.disabled = true; pzStav('Přenáším…');
+      post('/ed/druhy/prenest', { Smer: smer, Druh: ED.druh, SouborA: r.souborA || '', SouborB: r.souborB || '' }, function (d) {
+        b.disabled = false; if (!d || d.chyba) { pzStav((d && d.chyba) || 'Program neodpovídá.', 'err'); return }
+        var z = d.zprava; if (smer === 'sem') { ED.zmena = false; edPrehledy() }
+        pzPorovnej(z)
+      })
+    };
+    return b
+  }
+
   // kanály k přidání: ze všech naladěných (lamedb), nebo z jiného přehledu (28. 11. 2026, uživatel: „co když chci do
   // svého bouquetu přidat kanál z jiného bouquetu“) – i s vlastním názvem z toho přehledu
   var htm = null, ZD = { soubor: '', pol: [] };
@@ -250,7 +340,7 @@
   $('edvc').onchange = kresli;
   $('edjm').oninput = oznac;
   $('edp').onchange = function () { if (!opust()) { this.value = ED.soubor; return } nactiPrehled(this.value) };
-  [].forEach.call(document.getElementsByName('edd'), function (r) { r.onchange = function () { if (!opust()) { [].forEach.call(document.getElementsByName('edd'), function (x) { x.checked = x.value === ED.druh }); return } ED.druh = this.value; ED.soubor = ''; ED.zmena = false; $('edor').hidden = true; edPrehledy() } });
+  [].forEach.call(document.getElementsByName('edd'), function (r) { r.onchange = function () { if (!opust()) { [].forEach.call(document.getElementsByName('edd'), function (x) { x.checked = x.value === ED.druh }); return } ED.druh = this.value; ED.soubor = ''; ED.zmena = false; $('edor').hidden = true; edPrehledy(); if (!$('pz').hidden && !$('pzo').hidden) pzPorovnej() } });
   $('edm').onclick = function () {
     var t = prompt('Text oddělovače:', ''); if (!t || !t.trim()) return; t = t.trim();
     var m = 0; ED.pol.forEach(function (p) { if (p.druh === 'znacka') { var x = parseInt(p.ref.split(':')[2], 16); if (x > m) m = x } });

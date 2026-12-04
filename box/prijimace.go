@@ -95,3 +95,19 @@ func znamyNazev(ip, sit string) string {
 	}
 	return ""
 }
+
+// Znami: dříve připojené přijímače (IP → název) – POROVNANI_V1, výběr druhého přijímače v editoru kanálů
+func Znami() map[string]string {
+	znamiMu.Lock()
+	m := znamiCti()
+	znamiMu.Unlock()
+	out := map[string]string{}
+	for ip, z := range m {
+		n := z.Nazev
+		if n == "" {
+			n = z.Sit
+		}
+		out[ip] = n
+	}
+	return out
+}

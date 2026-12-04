@@ -5,6 +5,14 @@ bez instalace. Po spuštění se otevře okno v prohlížeči a program se k př
 
 Dnes umí:
 
+- **Připojení**: hledání přijímačů ve všech místních sítích (s názvem a modelem z OpenWebif nebo z dřívějšího
+  připojení), průběh po krocích (SSH · telnet · FTP · web), přihlášení heslem i vlastním SSH klíčem (uložení do
+  přijímače, odebrání), při špatném hesle návod, kde ho nastavit podle image; model, image a IP vlevo dole;
+  Odpojit, Restart GUI a Restart přijímače v levém panelu
+- **Image**: openATV, OpenPLi, OpenViX a další z rodiny OE-Alliance – program pozná, co běží, a přizpůsobí nabídku
+- **Jazyk**: čeština a slovenština, přepnutí i za běhu (bez ztráty rozdělané práce)
+- **Pomocník v přijímači**: malý plugin, přes který program ovládá Enigmu přímo (Fast Scan bez uspání, okamžité
+  načtení přehledů, automatický DiSEqC, hledání, CI sloty); nic neposlouchá na síti
 - **Fast Scan**: instalace pluginu, volby jako v menu přijímače, spuštění skenu přes pohotovost (12 poskytovatelů na
   19,2°E, 23,5°E a 0,8°W), oprava názvů přehledů Skylink → CANAL+
 - **Picony**: aktuální vydání [picons/picons](https://github.com/picons/picons), styly a velikosti, bílé pozadí, jen
@@ -18,12 +26,20 @@ Dnes umí:
   (PNG/JPG zmenšený na velikost piconů, aktualizace piconů ho nepřepíše, odebrání vrátí původní); přidání kanálů
   i z jiného přehledu (s jeho názvem), jednotlivě nebo všechny zobrazené, bez duplicit
 - **Tunery a družice** (Přijímač): jednoduchý režim jako v přijímači – nepoužito, jedna družice, toneburst, DiSEqC A/B a
-  A/B/C/D s družicemi ze satellites.xml; pokročilé režimy a propojené tunery FBC jen ke čtení; zápis při zastaveném GUI
-- **Stav softcamu** (Emulátory): co běží a jak dlouho, verze, čtečky a klienti z webif OSCamu/NCamu; restart s ověřením
+  A/B/C/D s družicemi ze satellites.xml, **automatický DiSEqC** (přijímač sám zjistí družice na vstupech), kombinované
+  tunery DVB-S2/C/T2 (kabel, pozemní – oblast, napájení antény 5 V); pokročilé režimy a propojené tunery FBC jen ke čtení;
+  zápis při zastaveném GUI
+- **Hledání kanálů** (Ladění): automatické hledání všech tunerů jako v přijímači, výchozí bez mazání stávajících
+  kanálů, záloha seznamu předem
+- **Stav softcamu** (Emulátory): co běží a jak dlouho, verze, čtečky a klienti z webif OSCamu/NCamu i CCcamu, CI sloty; restart s ověřením
   nového procesu; obnova nastavení softcamu do zvolené složky (záloha z jiného přijímače)
 - **Picony**: nabídka i nových složek (vnitřní paměť, disky), rozměr piconů přes hexdump
 - **Heslo root** (Přijímač): změna – staré heslo se ověří přihlášením, nové 2× (chpasswd/passwd), ověří se a program ho
   hned používá
+- **Rodičovský zámek a PIN** (Přijímač): zámek kanálů a zámek menu po částech (třeba jen Nastavení), stejný
+  mechanismus v openATV, OpenPLi i OpenViX
+- **Disky** (Přijímač): přehled disků a oddílů, připojení (i natrvalo přes fstab podle UUID), odpojení, formátování
+  (ext4, FAT32, exFAT), záloha fstab
 - **Vyprázdnit slot** (neběžící): naformátuje oddíl / smaže podsložku, vynuluje začátek kernelu; přehled slotů se obnovuje
   i v sekci Přijímač
 - **Image do neběžícího slotu bez flashky**: u multibootu (eMMC) se image nahraje přímo z počítače – slot se naformátuje
@@ -35,16 +51,21 @@ Dnes umí:
   na které odkazuje systém nebo skin); na FAT/exFAT jen picony
 - **Soubory**: dvoupanelový správce jako v DCC – počítač ↔ přijímač (SFTP), kopírování složek s průběhem,
   mazání, přejmenování, úprava textových souborů
-- **Pluginy a softcamy**: hledání ve feedu, instalace a odinstalace, softcam feed, přepnutí a restart softcamu,
+- **Pluginy a softcamy**: hledání ve feedu po kategoriích (Rozšíření, Systémové, Skiny, Softcamy…), instalace a odinstalace, softcam feed, přepnutí a restart softcamu,
   nahrání emulátoru nebo .ipk z počítače (s kontrolou procesoru) a jeho smazání
 - **Archiv CZSK**: instalace podle oficiálního návodu (poslední verze z github.com/archivczsk) a doporučené součásti
   ServiceApp + exteplayer3, SubsSupport, vylepšený exteplayer3 (skyjet18, podle procesoru), curl; restart GUI
 - **Emulátory**: úprava konfigurace OSCamu/NCamu se zálohou původního souboru, log; jména kanálů pro OSCam (oscam.srvid/srvid2) s vrácením; uložení celého nastavení
   softcamu do počítače (ZIP s plnou cestou) a obnova z něj, i do čerstvého image; smazání souboru konfigurace
+- **Převod mezi emulátory**: CCcam ↔ newcamd ↔ OSCam ↔ NCam (C:/N:/F: ↔ oscam.server/.user), OSCam → CCcam
+  najednou ze .server i .user, kontrola portu pro kamarády (oscam.conf × CCcam, kdo port drží)
+- **Obnova emulátorů ze starých záloh**: ZIP, RAR, TAR, TAR.GZ, TAR.BZ2 i celá záloha image (vnořený rootfs se čte
+  proudem) – emulátory a jejich nastavení po skupinách; balíček z jiného image (chybí libcrypto/libc) program vysvětlí
 - **Image z internetu**: jako Flash Online v přijímači – openATV, OpenPLi, OpenViX, OpenBH, OpenHDF, OpenSPA, TeamBlue
   podle modelu (seznamy images.mynonpublic.com a OpenATV/FlashImage), výběr slotu, kontrola místa (výzva k vložení
   USB flashky, kontrola i hned po načtení ZIPu z počítače či přijímače; bez disku se image rozbalí do RAM, když
-  se vejde – ofgwrite ho z /tmp zapsat umí); přehled multiboot slotů s obsahem hned po připojení, spuštění jiného slotu
+  se vejde – ofgwrite ho z /tmp zapsat umí); přehled multiboot slotů s obsahem hned po připojení, spuštění jiného slotu;
+  sloty na USB; u starých image obnova z USB (recovery – do přijímače jen ZIP)
 - **Záloha image**: jako Software → Záloha image (kernel dd, rootfs tar + bzip2/pbzip2, ZIP se složkou modelu podle
   /usr/lib/enigma.info), běžící systém i jiný slot – rovnou do počítače (přijímač jen posílá tar | bzip2 přes SSH,
   okno se zeptá, kam uložit, bez disku/flashky) nebo na disk přijímače; průběh pod tlačítkem; mazání záloh jedním kliknutím i všech najednou
@@ -55,7 +76,8 @@ Dnes umí:
   modelu a místa, výběr slotu u multibootu a restart do něj, zkouška nanečisto (`ofgwrite -n`)
 - **Čerstvý image**: když root nemá heslo a jde jen telnet, program heslo nastaví přes telnet a připojí se
 - **Terminál**: SSH s xterm.js přímo v okně programu
-- **Samoaktualizace**: podle `version.json`, ověření SHA256
+- **Samoaktualizace**: podle `version.json` z GitHub Releases i ze záložního ladan.cz (souběžně, vyhrává novější),
+  ověření SHA256; verze pro Windows 7/8 podle `version_win7.json`
 
 Navazuje na program *CANAL+ a picony* (`canalplus-picony.exe`, verze do 0.3.3).
 
@@ -89,7 +111,12 @@ z Go 1.21+ (`min`, `max`, `slices`, `maps`, smyčky `for i := range 10`…).
 | `terminal/` | terminál |
 | `soubory/` | správce souborů (počítač ↔ přijímač) |
 | `balicky/` | pluginy, softcamy, softcam feed, nahrání emulátorů, konfigurace emulátorů |
-| `image/` | nahrání image ze ZIPu (ofgwrite, multiboot) |
+| `image/` | nahrání image ze ZIPu (ofgwrite, multiboot), image z internetu, recovery |
+| `tunery/` | tunery a družice, automatické hledání |
+| `disky/` | disky a oddíly (připojení, fstab, formátování) |
+| `presun/` | uvolnění vnitřní paměti přesunem na disk/USB s odkazem |
+| `prevod/` | převod nastavení mezi emulátory |
+| `jazyky/` | slovenský překlad okna (sloučí se do `web/sk.json`) |
 | `aktualizace/` | samoaktualizace programu |
 | `web/` | okno programu (HTML, JS, xterm.js) |
 

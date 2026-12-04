@@ -164,6 +164,7 @@ for f in /var/lib/opkg/status /usr/lib/opkg/status /var/lib/dpkg/status; do [ -f
 
 type VolbyArchiv struct {
 	Archiv, ServiceApp, SubsSupport, ExtePlayer, Curl, Restart bool
+	Odblokovat                                                 bool // BLOKUJE_V1: odebrat balíky, které instalaci brání
 }
 
 // InstalujArchiv nainstaluje zvolené součásti v pořadí z návodu.
@@ -198,7 +199,7 @@ func instalujArchiv(v VolbyArchiv, p *prubeh.Prubeh) error {
 			opkgUpdate(p)
 		}
 		// každou součást zvlášť – co ve feedu tohoto image není (např. SubsSupport na starším image), se přeskočí
-		nejde, _ := instalujPoJednom(p, prikaz, feed, 10, 33)
+		nejde, _ := instalujPoJednomO(p, prikaz, feed, 10, 33, v.Odblokovat)
 		if len(nejde) > 0 {
 			p.Zapis("Z feedu se nenainstalovalo: " + strings.Join(nejde, ", ") + " – ostatní pokračuje.")
 		}
@@ -220,7 +221,7 @@ func instalujArchiv(v VolbyArchiv, p *prubeh.Prubeh) error {
 				return errors.New("stažený balík Archivu CZSK je poškozený")
 			}
 			p.Krok("Instaluji Archiv CZSK "+ver+"…", 50)
-			if err := nainstalujSoubor(p, jm, data, dreamos); err != nil {
+			if err := nainstalujSoubor(p, jm, data, dreamos, v.Odblokovat); err != nil {
 				return err
 			}
 			p.Zapis("Archiv CZSK " + ver + " je nainstalovaný.")
@@ -247,7 +248,7 @@ func instalujArchiv(v VolbyArchiv, p *prubeh.Prubeh) error {
 				return errors.New("stažený exteplayer3 je poškozený")
 			}
 			p.Krok("Instaluji vylepšený exteplayer3 "+tag+"…", 80)
-			if err := nainstalujSoubor(p, a.Name, data, dreamos); err != nil {
+			if err := nainstalujSoubor(p, a.Name, data, dreamos, v.Odblokovat); err != nil {
 				return err
 			}
 			p.Zapis("Vylepšený exteplayer3 " + tag + " je nainstalovaný (" + a.Name + ").")
@@ -278,7 +279,7 @@ func instalujArchiv(v VolbyArchiv, p *prubeh.Prubeh) error {
 }
 
 // nainstalujSoubor nahraje balík do /tmp a nainstaluje ho (ipk opkg, DreamOS dpkg).
-func nainstalujSoubor(p *prubeh.Prubeh, jmeno string, data []byte, dreamos bool) error {
+func nainstalujSoubor(p *prubeh.Prubeh, jmeno string, data []byte, dreamos, odblokovat bool) error {
 	c, err := box.SFTP()
 	if err != nil {
 		return err
@@ -303,7 +304,7 @@ func nainstalujSoubor(p *prubeh.Prubeh, jmeno string, data []byte, dreamos bool)
 	if dreamos {
 		prikaz = "dpkg --install " + cil
 	}
-	err = opkg(p, prikaz)
+	err = opkgOdblokuj(p, prikaz, odblokovat && !dreamos)
 	box.Prikaz("rm -f " + cil)
 	return err
 }
