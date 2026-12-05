@@ -66,7 +66,14 @@ func (pc) Rename(z, na string) error { return os.Rename(z, na) }
 func (pc) Join(a ...string) string   { return filepath.Join(a...) }
 func (pc) Dir(p string) string       { return filepath.Dir(p) }
 func (pc) Base(p string) string      { return filepath.Base(p) }
+
+// KorenPC: výchozí složka počítače ve správci souborů; na Androidu úložiště telefonu (ANDROID_V1, nastaví main)
+var KorenPC string
+
 func (pc) Koren() string {
+	if KorenPC != "" {
+		return KorenPC
+	}
 	if d, err := os.UserHomeDir(); err == nil {
 		return d
 	}

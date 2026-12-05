@@ -572,11 +572,13 @@
   window.tunNacti = function () {
     get('/tun/stav', {}, function (d) {
       var s = $('tun'); if (!d || d.chyba || !d.tunery || !d.tunery.length) { s.hidden = true; return } TUN = d; s.hidden = false;
-      var u = $('tunl'); u.innerHTML = ''; var nic = true;
+      var u = $('tunl'); u.innerHTML = ''; var nic = true, skup = null; // VZHLED_V2: stejné needitovatelné tunery za sebou (FBC C–H) v jednom řádku
       d.tunery.forEach(function (t) {
+        if (!t.upravit && skup && skup.proc === t.proc && skup.nazev === t.nazev && skup.do === t.cislo - 1) { skup.do = t.cislo; skup.h.textContent = 'Tunery ' + pismeno(skup.od) + '–' + pismeno(t.cislo); return }
         var box = el('div'); box.style.cssText = 'border-top:1px solid #e3e8ef;padding:8px 0';
         var h = el('b', '', 'Tuner ' + pismeno(t.cislo)); box.appendChild(h); box.appendChild(el('span', 's', '  ' + t.nazev));
-        if (!t.upravit) { box.appendChild(el('div', 's', t.proc)); box.style.opacity = '.7'; u.appendChild(box); return }
+        if (!t.upravit) { box.appendChild(el('div', 's', t.proc)); box.style.opacity = '.7'; u.appendChild(box); skup = { proc: t.proc, nazev: t.nazev, od: t.cislo, do: t.cislo, h: h }; return }
+        skup = null;
         nic = false;
         if (t.ct) { tunCT(box, t, d); box.dataset.cislo = t.cislo; box.className = 'tunu'; u.appendChild(box); return }
         var rez = t.rezim === 'nothing' || t.rezim === 'equal' || t.rezim === 'loopthrough' ? t.rezim : t.diseqc, sel = el('select', 's2'); sel.style.cssText = 'margin:6px 0;width:auto;min-width:200px';
@@ -793,6 +795,7 @@
   var FSN = { ext4: 'ext4', vfat: 'FAT32', exfat: 'exFAT', ntfs: 'NTFS', swap: 'swap', ext3: 'ext3', ext2: 'ext2', iso9660: 'CD/DVD' };
   var KAMY = ['/media/hdd', '/media/usb', '/media/usb2', '/media/sdcard', '/media/mmc'];
   function dkNacti() {
+    if (!DK) { $('dkl').innerHTML = ''; $('dkl').appendChild(el('div', 'nacitam', 'Načítám disky z přijímače…')) } // VZHLED_V2
     get('/disky/stav', {}, function (d) {
       var l = $('dkl'); l.innerHTML = '';
       if (!d || d.chyba) { hlaska($('dkz'), d); return }

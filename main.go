@@ -77,6 +77,7 @@ func pripojeno(w http.ResponseWriter, h web.H) {
 
 func main() {
 	box.UA = "e2studio/" + verze
+	nastavAndroid() // ANDROID_V1
 	if u := os.Getenv("SAT_PICONY"); u != "" { // jen pro zkoušky
 		picony.NastavZdroj(u)
 	}
@@ -88,9 +89,19 @@ func main() {
 	go aktualizace.Zjisti(verze, box.UA)
 	// DVE_OKNA_V1 (3. 12. 2026): pevný port – prohlížeč ukládá nastavení okna (jazyk, řazení, „Teď ne“) zvlášť pro každý
 	// port, s náhodným se po každém spuštění ztratilo. Druhé současně spuštěné okno dostane náhradní port.
-	l, err := net.Listen("tcp", "127.0.0.1:"+pevnyPort)
-	if err != nil {
-		l, err = net.Listen("tcp", "127.0.0.1:0")
+	var l net.Listener
+	var err error
+	if vPrijimaci { // PRIJIMAC_V1: v přijímači pro celou domácí síť, pevný port (adresa v doplňku na televizi)
+		relace.nacti()
+		if e := pripravMistniKlic(); e != nil {
+			fmt.Println("klic pro 127.0.0.1:", e)
+		}
+		l, err = net.Listen("tcp", ":"+portPrijimace())
+	} else {
+		l, err = net.Listen("tcp", "127.0.0.1:"+pevnyPort)
+		if err != nil {
+			l, err = net.Listen("tcp", "127.0.0.1:0")
+		}
 	}
 	if err != nil {
 		fmt.Println("Program nejde spustit:", err)
@@ -103,7 +114,7 @@ func main() {
 	p := &prubeh.Prubeh{}
 	stran, _ := web.Soubory.ReadFile("index.html")
 	smi := func(w http.ResponseWriter, r *http.Request) bool { // jiné weby v prohlížeči nesmí program ovládat
-		if r.Host != l.Addr().String() || r.URL.Query().Get("t") != token {
+		if (vPrijimaci && (!hostPovolen(r.Host) || !relace.platna(r))) || (!vPrijimaci && r.Host != l.Addr().String()) || r.URL.Query().Get("t") != token {
 			w.WriteHeader(403)
 			return false
 		}
@@ -113,13 +124,25 @@ func main() {
 	jsn, cti := h.JSN, h.Cti
 	m := http.NewServeMux()
 	m.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/" || r.Host != l.Addr().String() {
+		if r.URL.Path != "/" || (!vPrijimaci && r.Host != l.Addr().String()) || (vPrijimaci && !hostPovolen(r.Host)) {
 			w.WriteHeader(404)
 			return
 		}
+		if vPrijimaci && !relace.platna(r) {
+			http.Redirect(w, r, "/prihlaseni", http.StatusSeeOther)
+			return
+		}
+		rezim := ""
+		if vPrijimaci {
+			rezim = "prijimac"
+			w.Header().Set("Cache-Control", "no-store")
+		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write([]byte(strings.NewReplacer("@TOKEN@", token, "@VERZE@", verze, "@NAZEV@", nazev).Replace(string(stran))))
+		w.Write([]byte(strings.NewReplacer("@TOKEN@", token, "@VERZE@", verze, "@NAZEV@", nazev, "@REZIM@", rezim).Replace(string(stran))))
 	})
+	if vPrijimaci {
+		obsluhaPrihlaseni(m)
+	}
 	m.HandleFunc("/hledat", func(w http.ResponseWriter, r *http.Request) {
 		if smi(w, r) {
 			jsn(w, box.Najdi())
@@ -154,7 +177,9 @@ func main() {
 			return
 		}
 		ip := net.ParseIP(strings.TrimSpace(q.IP))
-		if ip == nil || ip.To4() == nil || !ip.IsPrivate() {
+		if vPrijimaci { // PRIJIMAC_V1: vždy tento přijímač, klíčem programu
+			ip, q.Heslo = net.ParseIP("127.0.0.1"), ""
+		} else if ip == nil || ip.To4() == nil || !ip.IsPrivate() {
 			jsn(w, map[string]any{"chyba": "Zadej platnou IP adresu přijímače v domácí síti."})
 			return
 		}
@@ -459,7 +484,7 @@ func main() {
 	image.Pridej(m, h)
 	m.HandleFunc("/web/", func(w http.ResponseWriter, r *http.Request) { // skripty a styly – jen soubory z programu
 		jm := strings.TrimPrefix(r.URL.Path, "/web/")
-		if r.Host != l.Addr().String() || strings.Contains(jm, "/") || jm == "index.html" {
+		if (!vPrijimaci && r.Host != l.Addr().String()) || (vPrijimaci && (!hostPovolen(r.Host) || !relace.platna(r))) || strings.Contains(jm, "/") || jm == "index.html" {
 			w.WriteHeader(404)
 			return
 		}
@@ -480,7 +505,7 @@ func main() {
 	fmt.Println(nazev, verze, "bezi. Pokud se okno neotevrelo, otevri v prohlizeci:")
 	fmt.Println(adresa)
 	fmt.Println("Az budes hotovy, toto okno zavri.")
-	if os.Getenv("SAT_BEZ_OKNA") == "" {
+	if os.Getenv("SAT_BEZ_OKNA") == "" && !vPrijimaci {
 		otevriProhlizec(adresa)
 	}
 	_ = http.Serve(l, m)

@@ -143,3 +143,36 @@ grep -vF '` + t + `' "$f" > "$f.e2s"; chmod 600 "$f.e2s"; mv -f "$f.e2s" "$f"; d
 	}
 	return nil
 }
+
+// MistniKlic: řádek authorized_keys s klíčem programu (vytvoří ho) – PRIJIMAC_V1, program běží v přijímači jako root
+// a klíč si do authorized_keys zapíše sám (main.pripravMistniKlic)
+func MistniKlic() (string, error) {
+	sg, err := klicPC(true)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(sg.PublicKey()))), nil
+}
+
+// OverHesloMistne: přihlásí se SSH na 127.0.0.1 JEN heslem (bez klíče programu) – ověření hesla root pro přihlášení do okna
+// (PRIJIMAC_V1). Prázdné heslo se nepřijímá (přijímač bez hesla → kód z televize).
+func OverHesloMistne(h string) bool {
+	if h == "" {
+		return false
+	}
+	pw := func(_, _ string, q []string, _ []bool) ([]string, error) {
+		a := make([]string, len(q))
+		for i := range a {
+			a[i] = h
+		}
+		return a, nil
+	}
+	cfg := &ssh.ClientConfig{User: "root", Auth: []ssh.AuthMethod{ssh.Password(h), ssh.KeyboardInteractive(pw)}, Timeout: 10 * time.Second, HostKeyCallback: ssh.InsecureIgnoreHostKey()}
+	cfg.KeyExchanges, cfg.HostKeyAlgorithms = kexStare, hostStare
+	c, err := ssh.Dial("tcp", "127.0.0.1:22", cfg)
+	if err != nil {
+		return false
+	}
+	c.Close()
+	return true
+}

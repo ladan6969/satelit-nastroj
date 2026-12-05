@@ -241,6 +241,10 @@ func Udaje() (string, string, bool) {
 	return ip, heslo, sat != nil
 }
 
+// algoritmy včetně starých image
+var kexStare = []string{"curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group14-sha256", "diffie-hellman-group14-sha1", "diffie-hellman-group1-sha1"}
+var hostStare = []string{ssh.KeyAlgoED25519, ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256, ssh.KeyAlgoECDSA256, ssh.KeyAlgoECDSA384, ssh.KeyAlgoECDSA521, ssh.KeyAlgoRSA, ssh.KeyAlgoDSA}
+
 // Vytoc: nové SSH spojení jako root (klíč programu KLIC_V1, heslo, klávesnice, SAT_KLIC jen pro zkoušky; i staré
 // algoritmy starých image).
 func Vytoc(adresa, h string) (*ssh.Client, error) { return vytoc(adresa, h, false, false) }
@@ -278,8 +282,7 @@ func vytoc(adresa, h string, jenKlic, kroky bool) (*ssh.Client, error) {
 		}))
 	}
 	cfg := &ssh.ClientConfig{User: "root", Auth: auth, Timeout: 12 * time.Second, HostKeyCallback: ssh.InsecureIgnoreHostKey()} // přijímač v domácí síti, klíč se mění s každou instalací image
-	cfg.KeyExchanges = []string{"curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group14-sha256", "diffie-hellman-group14-sha1", "diffie-hellman-group1-sha1"}
-	cfg.HostKeyAlgorithms = []string{ssh.KeyAlgoED25519, ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256, ssh.KeyAlgoECDSA256, ssh.KeyAlgoECDSA384, ssh.KeyAlgoECDSA521, ssh.KeyAlgoRSA, ssh.KeyAlgoDSA}
+	cfg.KeyExchanges, cfg.HostKeyAlgorithms = kexStare, hostStare
 	cil := net.JoinHostPort(adresa, "22")
 	if v := os.Getenv("SAT_SSH_CIL"); v != "" { // jen pro zkoušky: přijímač za tunelem (např. 127.0.0.1:2241)
 		cil = v

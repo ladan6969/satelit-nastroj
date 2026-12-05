@@ -90,7 +90,9 @@ func vydani() (string, []asset, error) {
 }
 
 func vydaniGitHub() (string, []asset, error) {
-	q, _ := http.NewRequest("GET", "https://api.github.com/repos/picons/picons/releases/latest", nil)
+	// SRP_FULL_V1 (4. 12. 2026): od 1. 12. vydává picons/picons i „channellists-…“ (jen picony jedné sítě/družic) a ty
+	// bývají „latest“ → prázdná nabídka. Bere se nejnovější vydání, které má balíky srp-full.
+	q, _ := http.NewRequest("GET", "https://api.github.com/repos/picons/picons/releases?per_page=20", nil)
 	q.Header.Set("User-Agent", box.UA)
 	r, err := (&http.Client{Timeout: 30 * time.Second}).Do(q)
 	if err != nil {
@@ -100,14 +102,26 @@ func vydaniGitHub() (string, []asset, error) {
 	if r.StatusCode != 200 {
 		return "", nil, fmt.Errorf("GitHub odpověděl chybou %d, zkus to za chvíli", r.StatusCode)
 	}
-	var d struct {
+	var l []struct {
 		Tag    string  `json:"tag_name"`
+		Draft  bool    `json:"draft"`
+		Pre    bool    `json:"prerelease"`
 		Assets []asset `json:"assets"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&d); err != nil {
+	if err := json.NewDecoder(r.Body).Decode(&l); err != nil {
 		return "", nil, err
 	}
-	return d.Tag, d.Assets, nil
+	for _, d := range l {
+		if d.Draft || d.Pre {
+			continue
+		}
+		for _, a := range d.Assets {
+			if strings.Contains(a.Name, "-srp-full.") {
+				return d.Tag, d.Assets, nil
+			}
+		}
+	}
+	return "", nil, errors.New("na GitHubu není žádné vydání piconů srp-full")
 }
 
 // ── picony ───────────────────────────────────────────────────────────────

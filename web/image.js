@@ -310,8 +310,10 @@
       if (!d.zalohy.length) { l.className = 's'; l.textContent = 'V přijímači zatím žádná záloha nastavení není.'; return }
       d.zalohy.forEach(function (z) {
         var r = el('div', 'slr'), cs = z.cesta.split('/'), jm = cs[2] + ' · ' + cs[4];
-        var t = el('span', 'si', jm); t.title = z.cesta; r.appendChild(t);
-        var dv = el('span', 's', datumOn(z.cas) + ' · ' + (z.vel >= 1048576 ? Math.round(z.vel / 1048576) + ' MB' : Math.max(1, Math.round(z.vel / 1024)) + ' kB')); dv.style.whiteSpace = 'nowrap'; r.appendChild(dv);
+        // VZHLED_V2: hlavní údaj datum a velikost, název souboru drobně pod ním (celá cesta po najetí myší)
+        var t = el('span', 'si'); t.title = z.cesta; r.appendChild(t);
+        t.appendChild(el('b', '', datumOn(z.cas) + ' · ' + (z.vel >= 1048576 ? Math.round(z.vel / 1048576) + ' MB' : Math.max(1, Math.round(z.vel / 1024)) + ' kB')));
+        var dv = el('div', 's', jm); dv.style.cssText = 'font-size:.8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'; t.style.minWidth = '0'; t.appendChild(dv);
         if (z.hlavni) r.appendChild(el('span', 'tag', 'aktuální'));
         var a = el('a', 'm', 'Stáhnout'); a.href = '/img/zip/stahnout?t=' + T + '&cesta=' + encodeURIComponent(z.cesta); a.setAttribute('download', z.cesta.split('/').pop());
         a.style.cssText = 'text-decoration:none;border:1px solid #c3cfde;border-radius:6px;padding:4px 10px;font-size:.85rem;color:#1d3554;background:#fff'; r.appendChild(a);
