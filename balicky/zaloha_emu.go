@@ -625,7 +625,7 @@ func ObnovZalohu(id, cil string, vyber []int) (string, error) {
 // ObnovEmu zapíše nastavení ze zálohy na jejich místa (bez programů); přepisovaný soubor se předtím uloží jako .pred-e2studio
 // (jen když tam ještě není – drží původní stav před prvním zásahem programu).
 func ObnovEmu(data []byte, cil string) (string, error) {
-	if int64(len(data)) > maxArchivEmu { // int64: na 32bitovém Androidu se 2 GB do int nevejde (ANDROID_V1)
+	if int64(len(data)) > maxArchivEmu { // int64: na 32bitových systémech se 2 GB do int nevejde
 		return "", errors.New("záloha je moc velká")
 	}
 	vse, err := rozeberZalohuEmu(data, povoleneSlozky(), cilPozdeji)

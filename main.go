@@ -77,7 +77,7 @@ func pripojeno(w http.ResponseWriter, h web.H) {
 
 func main() {
 	box.UA = "e2studio/" + verze
-	nastavAndroid() // ANDROID_V1
+	nastavPlatformu()
 	if u := os.Getenv("SAT_PICONY"); u != "" { // jen pro zkoušky
 		picony.NastavZdroj(u)
 	}
@@ -91,7 +91,7 @@ func main() {
 	// port, s náhodným se po každém spuštění ztratilo. Druhé současně spuštěné okno dostane náhradní port.
 	var l net.Listener
 	var err error
-	if vPrijimaci { // PRIJIMAC_V1: v přijímači pro celou domácí síť, pevný port (adresa v doplňku na televizi)
+	if vPrijimaci {
 		relace.nacti()
 		if e := pripravMistniKlic(); e != nil {
 			fmt.Println("klic pro 127.0.0.1:", e)
@@ -177,7 +177,7 @@ func main() {
 			return
 		}
 		ip := net.ParseIP(strings.TrimSpace(q.IP))
-		if vPrijimaci { // PRIJIMAC_V1: vždy tento přijímač, klíčem programu
+		if vPrijimaci {
 			ip, q.Heslo = net.ParseIP("127.0.0.1"), ""
 		} else if ip == nil || ip.To4() == nil || !ip.IsPrivate() {
 			jsn(w, map[string]any{"chyba": "Zadej platnou IP adresu přijímače v domácí síti."})
